@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Globex App</title>
+  <style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#eef2ff}</style></head>
+  <body>
+    <div style="text-align:center">
+      <h1>Globex Application</h1>
+      <p>Tenant ID: tenant-002 (dummy index.html)</p>
+      <p id="u"></p>
+      <a href="/">Logout</a>
+    </div>
+    <script>
+      var u = JSON.parse(sessionStorage.getItem('user') || 'null');
+      document.getElementById('u').textContent = u ? 'Logged in as ' + u.email : '';
+    </script>
+  </body>
+</html>
