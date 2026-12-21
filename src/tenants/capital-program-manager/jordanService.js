@@ -38,6 +38,20 @@ export async function signOffJordan({ messageId, scenarioId, approvedBy }) {
   }
 }
 
+/**
+ * Fetch an attached Word document (text blocks + the file itself) so the inbox can open it.
+ * Returns { ok: true, doc } or { ok: false, error } and never throws.
+ */
+export async function fetchJordanDocument(name) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/public/documents/${encodeURIComponent(name)}`, { cache: 'no-store' })
+    if (!res.ok) return { ok: false, error: res.status === 404 ? 'This document is not available.' : `Could not open the document (${res.status})` }
+    return { ok: true, doc: await res.json() }
+  } catch {
+    return { ok: false, error: 'Could not reach the document service' }
+  }
+}
+
 /** Re-read the latest history from S3 via the Lambda API. */
 export async function refreshJordanData() {
   const data = await fetchJordanData()

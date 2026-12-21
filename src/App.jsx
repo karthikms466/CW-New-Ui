@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { tenants } from './tenants.js'
-import { fetchJordanData, refreshJordanData, signOffJordan } from './tenants/capital-program-manager/jordanService.js'
+import { fetchJordanData, refreshJordanData, signOffJordan, fetchJordanDocument } from './tenants/capital-program-manager/jordanService.js'
 
 const clean = (v) => String(v).replace(/[<>&"'`\\]/g, '')
 const nameFromEmail = (email) =>
@@ -36,6 +36,18 @@ export default function App() {
       const { messageId, scenarioId, approvedBy } = e.data
       const result = await signOffJordan({ messageId, scenarioId, approvedBy })
       e.source.postMessage({ type: 'JORDAN_SIGNOFF_RESULT', messageId, ...result }, '*')
+    }
+    window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
+  }, [])
+
+  // Proxy JORDAN_DOC (open an attached Word document in the app).
+  useEffect(() => {
+    const handler = async (e) => {
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_DOC') return
+      const name = String(e.data.name || '')
+      const result = await fetchJordanDocument(name)
+      e.source.postMessage({ type: 'JORDAN_DOC_RESULT', name, ...result }, '*')
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
