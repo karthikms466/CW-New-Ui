@@ -20,11 +20,14 @@ export default function App() {
     const mail = clean(email)
     const full = clean(nameFromEmail(email))
     const first = full.split(' ')[0]
+    // tells the tenant app who is signed in (its sidebar footer shows this name + email)
+    const userScript = `<script>window.CW_USER=${JSON.stringify({ name: full, email: mail })};</script>`
     fetch(`/tenants/${encodeURIComponent(folder)}/index.html`)
       .then((r) => r.text())
       .then((html) =>
         setDoc(
           html
+            .replace(/<head[^>]*>/i, (m) => m + userScript)
             .replace(/dana\.whitfield@northlinewater\.com/g, mail)
             .replace(/dana\.whitfield\.home@example\.net/g, mail)
             .replace(/Dana Whitfield/g, full)

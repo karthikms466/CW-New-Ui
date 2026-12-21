@@ -80,7 +80,7 @@ src/
   tenants.js
 public/tenants/
   Capital Program Manager/
-    index.html (896 KB)
+    index.html (1816 KB)
   tenant-002/
     index.html
   tenant-003/
