@@ -7,7 +7,6 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "jordan:sync": "aws s3 cp s3://contextweave-jordan-nonprod-092457723885/assistants/jordan/history/chat.json public/data/jordan-chat.json --profile VRIO_AWS_ADMINISTRATOR-092457723885",
     "deploy": "powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1"
   },
   "dependencies": {

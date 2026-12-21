@@ -13,8 +13,8 @@ export default function App() {
   const [doc, setDoc] = useState(null)
   const iframeRef = useState(null)
 
-  // Proxy JORDAN_REFRESH from the iframe to the Vite /api/jordan-refresh endpoint,
-  // then post the result back as JORDAN_DATA so the iframe can update without auth.
+  // Proxy JORDAN_REFRESH from the iframe to the Lambda API (reads S3 directly),
+  // then post the result back as JORDAN_DATA so the iframe can update.
   useEffect(() => {
     const handler = async (e) => {
       if (!e.data || !e.source || e.data.type !== 'JORDAN_REFRESH') return
