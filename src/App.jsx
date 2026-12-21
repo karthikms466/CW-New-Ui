@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { tenants } from './tenants.js'
+import { fetchJordanData, refreshJordanData } from './tenants/capital-program-manager/jordanService.js'
 
 const clean = (v) => String(v).replace(/[<>&"'`\\]/g, '')
 const nameFromEmail = (email) =>
   email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim() || 'User'
 
-// Shows the tenant's app full-screen while the address bar only shows /app/<random key>.
-// The demo user (Dana Whitfield) is replaced with the logged-in user everywhere in the page.
 export default function App() {
   const { key } = useParams()
   const raw = sessionStorage.getItem('session:' + key)
   const [doc, setDoc] = useState(null)
+  const iframeRef = useState(null)
+
+  // Proxy JORDAN_REFRESH from the iframe to the Vite /api/jordan-refresh endpoint,
+  // then post the result back as JORDAN_DATA so the iframe can update without auth.
+  useEffect(() => {
+    const handler = async (e) => {
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_REFRESH') return
+      try {
+        const data = await refreshJordanData()
+        e.source.postMessage({ type: 'JORDAN_DATA', data }, '*')
+      } catch (err) {
+        e.source.postMessage({ type: 'JORDAN_DATA', error: err.message }, '*')
+      }
+    }
+    window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
+  }, [])
 
   useEffect(() => {
     if (!raw) return
@@ -20,20 +36,27 @@ export default function App() {
     const mail = clean(email)
     const full = clean(nameFromEmail(email))
     const first = full.split(' ')[0]
-    // tells the tenant app who is signed in (its sidebar footer shows this name + email)
-    const userScript = `<script>window.CW_USER=${JSON.stringify({ name: full, email: mail })};</script>`
-    fetch(`/tenants/${encodeURIComponent(folder)}/index.html`)
-      .then((r) => r.text())
-      .then((html) =>
-        setDoc(
-          html
-            .replace(/<head[^>]*>/i, (m) => m + userScript)
-            .replace(/dana\.whitfield@northlinewater\.com/g, mail)
-            .replace(/dana\.whitfield\.home@example\.net/g, mail)
-            .replace(/Dana Whitfield/g, full)
-            .replace(/\bDana\b/g, first)
-        )
+    const userScript = `<script>window.CW_USER=${JSON.stringify({ name: full, email: mail })};<\/script>`
+
+    // Load the tenant HTML and Jordan conversation data in parallel, then inject both inline.
+    // Injecting data avoids any cross-origin fetch from inside the srcdoc iframe.
+    Promise.all([
+      fetch(`/tenants/${encodeURIComponent(folder)}/index.html`).then((r) => r.text()),
+      fetchJordanData(),
+    ]).then(([html, jordanData]) => {
+      const safeJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c')
+      const jordanScript = jordanData
+        ? `<script>window.CW_JORDAN_DATA=${safeJson(jordanData)};<\/script>`
+        : ''
+      setDoc(
+        html
+          .replace(/<head[^>]*>/i, (m) => m + userScript + jordanScript)
+          .replace(/dana\.whitfield@northlinewater\.com/g, mail)
+          .replace(/dana\.whitfield\.home@example\.net/g, mail)
+          .replace(/Dana Whitfield/g, full)
+          .replace(/\bDana\b/g, first)
       )
+    })
   }, [raw])
 
   if (!raw) return <Navigate to="/" replace />

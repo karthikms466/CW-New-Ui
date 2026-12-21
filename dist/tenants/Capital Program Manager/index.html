@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6025,6 +6025,190 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
 })();
 
 </script>
+<script>
+/* Jordan Live Inbox — reads window.CW_JORDAN_DATA injected by App.jsx (no auth, no fetch). */
+(function () {
+  'use strict';
+
+  let _convs = [];
+  let _selId = null;
+  let _state = 'idle';
+  let _refreshing = false;
+
+  const { esc, ic, pill } = CW;
+  const toCWch = ch => (ch === 'gmail' || ch === 'email') ? 'email' : 'chat';
+
+  const TAG_MAP = {
+    Answered: ['Answered', 'ok'],
+    Unmatched: ['Unmatched', 'warn'],
+    Refused:   ['Refused',   'stop'],
+    Fallback:  ['No match',  'warn'],
+    Passed:    ['Passed to you', 'warn'],
+  };
+  const tagPill = t => { const m = TAG_MAP[t]; return m ? pill(m[0], m[1]) : ''; };
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts), now = new Date();
+      if (d.toDateString() === now.toDateString())
+        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    } catch (e) { return ''; }
+  }
+
+  function convRow(c) {
+    const ch = toCWch(c.channel);
+    const chi = CW.chi(ch);
+    const sender = c.sender || c.userEmail || '';
+    const preview = (c.question || '').slice(0, 90);
+    let body;
+    if ((c.channel === 'gmail' || c.channel === 'email') && c.subject) {
+      body = '<div class="subj">' + esc(c.subject) + '</div><div class="pv">' + esc(sender) + ': ' + esc(preview) + '</div>';
+    } else {
+      body = '<div class="msgt"><span class="who">' + esc(sender) + ':</span> ' + esc(preview) + '</div>';
+    }
+    return '<button class="r2" data-a="jordanopen" data-v="' + esc(c.id) + '" aria-current="' + (_selId === c.id) + '">' +
+      chi + '<span class="b"><span class="l1"><span>' + esc(sender) + '</span><time>' + esc(fmtTime(c.timestamp)) + '</time></span>' +
+      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + '</span></span></button>';
+  }
+
+  function convReader(c) {
+    const ch = toCWch(c.channel);
+    const sender = c.sender || c.userEmail || 'Unknown';
+    const title = (ch === 'email' && c.subject) ? c.subject : sender;
+    const ans = c.replyText || c.answer || '';
+    const ts = fmtTime(c.timestamp);
+    let msgs = '';
+    if (ch === 'email') {
+      msgs = '<div class="em"><div class="eh"><span><b>' + esc(sender) + '</b></span><time>' + esc(ts) + '</time></div>' +
+        '<div class="ebd">' + esc(c.question || '') + '</div></div>';
+      if (ans) msgs += '<div class="em maya"><div class="eh"><span><b>Jordan</b></span>' +
+        '<span style="display:inline-flex;gap:8px;align-items:center">' + esc(ts) + ' ' + tagPill(c.contextWeaveTag) + '</span></div>' +
+        '<div class="ebd">' + esc(ans) + '</div></div>';
+    } else {
+      const init = (sender[0] || 'U').toUpperCase();
+      msgs = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
+        '<div style="min-width:0"><div class="nm"><b>' + esc(sender) + '</b> \u00b7 ' + esc(ts) + '</div>' +
+        '<div class="bub">' + esc(c.question || '') + '</div></div></div>';
+      if (ans) msgs += '<div class="chatrow maya"><span class="mini m">J</span>' +
+        '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> \u00b7 ' +
+        esc(ts) + ' ' + tagPill(c.contextWeaveTag) + '</div>' +
+        '<div class="bub">' + esc(ans) + '</div></div></div>';
+    }
+    const rside = '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
+      (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '') +
+      '<div class="note">Status: ' + esc(c.status || '') + '</div>' +
+      '<div class="note" style="font-size:12px;color:var(--mut)">Channel: ' + esc(c.channel || '') + '</div></div>';
+    return '<div class="read"><div class="rhead"><div style="min-width:0">' +
+      '<div style="display:flex;gap:10px;align-items:center">' + CW.chi(ch, true) +
+      '<h1 class="pg" style="font-size:20px">' + esc(title) + '</h1></div>' +
+      '<div class="hmeta"><span>' + (ch === 'email' ? 'Email' : 'Google Chat') + '</span>' +
+      '<span>From <b>' + esc(sender) + '</b></span><span>To <b>Jordan</b></span></div>' +
+      '</div></div>' +
+      '<div class="rgrid"><div class="msgs"' + (ch === 'email' ? ' style="gap:0"' : '') + '>' + msgs + '</div>' +
+      '<div class="rside">' + rside + '</div></div></div>';
+  }
+
+  function load() {
+    if (_state !== 'idle') return;
+    const data = window.CW_JORDAN_DATA;
+    if (data && Array.isArray(data.records) && data.records.length) {
+      _convs = data.records.slice().sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+      _state = 'loaded';
+    } else {
+      _state = 'empty';
+    }
+  }
+
+  /* Trigger load when user opens the inbox view. */
+  const _origAfter = CW.V.inbox.after;
+  CW.V.inbox.after = function (p) {
+    if (_origAfter) _origAfter.call(CW.V.inbox, p);
+    if (_state === 'idle') { load(); CW.render(); }
+  };
+
+  /* Override inbox main to prepend the Live section and add a Refresh button to the search bar. */
+  const _origMain = CW.V.inbox.main;
+  CW.V.inbox.main = function (p) {
+    if (_state === 'idle') load();
+    const orig = _origMain.call(CW.V.inbox, p);
+    // Inject refresh button at the right end of the search/filter row
+    const refreshBtn = '<button data-a="jordanrefresh" title="Refresh live data"' +
+      ' style="cursor:pointer;flex-shrink:0;width:28px;height:28px;border:1px solid var(--line);' +
+      'border-radius:5px;background:transparent;color:var(--fg);font-size:16px;' +
+      'display:inline-flex;align-items:center;justify-content:center;padding:0">' +
+      (_refreshing ? '\u231b' : '\u21bb') + '</button>';
+    const withBtn = orig.replace('</div></div><div class="mtabs"', '</div>' + refreshBtn + '</div><div class="mtabs"');
+    const ri = withBtn.indexOf('<div class="read">');
+    const ilistHtml = ri >= 0 ? withBtn.substring(0, ri) : withBtn;
+    const readHtml  = ri >= 0 ? withBtn.substring(ri)   : '';
+
+    // Apply channel filter and search query to live conversations, matching the demo inbox behaviour
+    const chf = p.ch || 'all';
+    const q = (p.q || '').toLowerCase();
+    let filtered = _convs;
+    if (chf !== 'all') {
+      filtered = filtered.filter(function (c) { return toCWch(c.channel) === chf; });
+    }
+    if (q) {
+      filtered = filtered.filter(function (c) {
+        return (c.sender || '').toLowerCase().indexOf(q) >= 0 ||
+          (c.question || '').toLowerCase().indexOf(q) >= 0 ||
+          (c.subject || '').toLowerCase().indexOf(q) >= 0 ||
+          (c.answer || '').toLowerCase().indexOf(q) >= 0;
+      });
+    }
+
+    let liveSection = '';
+    if (_state === 'loaded' && _convs.length) {
+      liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
+        (filtered.length ? filtered.map(convRow).join('') :
+          '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations match.</div>') +
+        '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line);margin-top:4px">Demo</div>';
+    } else if (_state === 'empty') {
+      liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
+        '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations yet.</div>' +
+        '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line)">Demo</div>';
+    }
+
+    const enriched = liveSection
+      ? ilistHtml.replace('<div class="iscroll">', '<div class="iscroll">' + liveSection)
+      : ilistHtml;
+    const selConv = _selId ? _convs.find(c => c.id === _selId) : null;
+    return enriched + (selConv ? convReader(selConv) : readHtml);
+  };
+
+  CW.A.jordanopen = function (v) {
+    _selId = (_selId === v) ? null : v;
+    CW.render();
+  };
+
+  CW.A.jordanrefresh = function () {
+    if (_refreshing) return;
+    _refreshing = true;
+    CW.render();
+    window.parent.postMessage({ type: 'JORDAN_REFRESH' }, '*');
+    var tmo = setTimeout(function () { _refreshing = false; CW.render(); }, 15000);
+    function onData(e) {
+      if (!e.data || e.data.type !== 'JORDAN_DATA') return;
+      window.removeEventListener('message', onData);
+      clearTimeout(tmo);
+      _refreshing = false;
+      if (e.data.data && Array.isArray(e.data.data.records)) {
+        _convs = e.data.data.records.slice().sort(function (a, b) {
+          return (b.timestamp || '').localeCompare(a.timestamp || '');
+        });
+        _state = _convs.length ? 'loaded' : 'empty';
+      }
+      CW.render();
+    }
+    window.addEventListener('message', onData);
+  };
+})();
+</script>
+
+
 <script>CW.boot("start");</script>
 </body>
 </html>
