@@ -6030,6 +6030,11 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
 (function () {
   'use strict';
 
+  /* The page ships with built-in demo conversations (Kelso Ridge, Marc's AFUDC schedule, ...).
+     They are hidden so the inbox shows only what really came in to Jordan. Set to true to
+     show them again under the live ones. */
+  const SHOW_DEMO_INBOX = false;
+
   let _convs = [];
   let _selId = null;
   let _state = 'idle';
@@ -6044,6 +6049,8 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     Refused:   ['Refused',   'stop'],
     Fallback:  ['No match',  'warn'],
     Passed:    ['Passed to you', 'warn'],
+    'Became work': ['Became work', 'goal'],
+    Goal:      ['Became work', 'goal'],
   };
   const tagPill = t => { const m = TAG_MAP[t]; return m ? pill(m[0], m[1]) : ''; };
   /* A record held for approval has no answer yet; say so instead of showing a bare question. */
@@ -6173,24 +6180,54 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
 
   /* Override inbox main to prepend the Live section and add a Refresh button to the search bar. */
   const _origMain = CW.V.inbox.main;
+  /* Tabs for live conversations (same labels and actions as the demo inbox). */
+  const LIVE_TABS = [
+    ['need', 'Needs you', function (c) { return isWaiting(c); }],
+    ['all', 'All', function () { return true; }],
+    ['Goal', 'Became work', function (c) { return c.contextWeaveTag === 'Became work' || c.contextWeaveTag === 'Goal'; }],
+    ['Refused', 'Refused', function (c) { return c.contextWeaveTag === 'Refused'; }],
+  ];
+
   CW.V.inbox.main = function (p) {
     if (_state === 'idle') load();
-    const orig = _origMain.call(CW.V.inbox, p);
+    const stateObj = CW.S();
+    const savedConvs = stateObj.convs;
+    // With the demo hidden, build the page shell from an empty demo list.
+    if (!SHOW_DEMO_INBOX) stateObj.convs = [];
+    let orig;
+    try { orig = _origMain.call(CW.V.inbox, p); } finally { stateObj.convs = savedConvs; }
+
     // Inject refresh button at the right end of the search/filter row
     const refreshBtn = '<button data-a="jordanrefresh" title="Refresh live data"' +
       ' style="cursor:pointer;flex-shrink:0;width:28px;height:28px;border:1px solid var(--line);' +
       'border-radius:5px;background:transparent;color:var(--fg);font-size:16px;' +
       'display:inline-flex;align-items:center;justify-content:center;padding:0">' +
       (_refreshing ? '\u231b' : '\u21bb') + '</button>';
-    const withBtn = orig.replace('</div></div><div class="mtabs"', '</div>' + refreshBtn + '</div><div class="mtabs"');
+    let withBtn = orig.replace('</div></div><div class="mtabs"', '</div>' + refreshBtn + '</div><div class="mtabs"');
+
+    // Live tab, channel filter and search query
+    const chf = p.ch || 'all';
+    const q = (p.q || '').toLowerCase();
+    const needCount = _convs.filter(isWaiting).length;
+    const tab = SHOW_DEMO_INBOX ? 'all' : (p.tab || (needCount ? 'need' : 'all'));
+    if (!SHOW_DEMO_INBOX) {
+      const tabsHtml = LIVE_TABS.map(function (t) {
+        return '<button class="tab" role="tab" data-a="intab" data-v="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' +
+          t[1] + '<span class="c">' + _convs.filter(t[2]).length + '</span></button>';
+      }).join('');
+      withBtn = withBtn
+        .replace(/(<div class="mtabs" role="tablist">)[\s\S]*?(<\/div><\/div><div class="iscroll">)/, '$1' + tabsHtml + '$2')
+        .replace(/<div class="empty" style="margin:16px">[\s\S]*?<\/div>/, '');
+    }
     const ri = withBtn.indexOf('<div class="read">');
     const ilistHtml = ri >= 0 ? withBtn.substring(0, ri) : withBtn;
     const readHtml  = ri >= 0 ? withBtn.substring(ri)   : '';
 
-    // Apply channel filter and search query to live conversations, matching the demo inbox behaviour
-    const chf = p.ch || 'all';
-    const q = (p.q || '').toLowerCase();
     let filtered = _convs;
+    if (!SHOW_DEMO_INBOX) {
+      const tabDef = LIVE_TABS.find(function (t) { return t[0] === tab; });
+      if (tabDef) filtered = filtered.filter(tabDef[2]);
+    }
     if (chf !== 'all') {
       filtered = filtered.filter(function (c) { return toCWch(c.channel) === chf; });
     }
@@ -6203,16 +6240,16 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       });
     }
 
+    const demoLbl = SHOW_DEMO_INBOX
+      ? '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line);margin-top:4px">Demo</div>' : '';
     let liveSection = '';
     if (_state === 'loaded' && _convs.length) {
       liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
         (filtered.length ? filtered.map(convRow).join('') :
-          '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations match.</div>') +
-        '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line);margin-top:4px">Demo</div>';
+          '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations match.</div>') + demoLbl;
     } else if (_state === 'empty') {
       liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
-        '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations yet.</div>' +
-        '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line)">Demo</div>';
+        '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations yet.</div>' + demoLbl;
     }
 
     const enriched = liveSection
