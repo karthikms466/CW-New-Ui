@@ -6046,6 +6046,9 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     Passed:    ['Passed to you', 'warn'],
   };
   const tagPill = t => { const m = TAG_MAP[t]; return m ? pill(m[0], m[1]) : ''; };
+  /* A record held for approval has no answer yet; say so instead of showing a bare question. */
+  const isWaiting = c => String(c.status || '').toUpperCase() === 'WAITING_FOR_SIGN_OFF' && !(c.replyText || c.answer);
+  const waitingPill = c => isWaiting(c) ? pill('Waiting for sign-off', 'warn') : '';
 
   function fmtTime(ts) {
     if (!ts) return '';
@@ -6070,7 +6073,7 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     }
     return '<button class="r2" data-a="jordanopen" data-v="' + esc(c.id) + '" aria-current="' + (_selId === c.id) + '">' +
       chi + '<span class="b"><span class="l1"><span>' + esc(sender) + '</span><time>' + esc(fmtTime(c.timestamp)) + '</time></span>' +
-      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + '</span></span></button>';
+      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + waitingPill(c) + '</span></span></button>';
   }
 
   function convReader(c) {
@@ -6086,6 +6089,9 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       if (ans) msgs += '<div class="em maya"><div class="eh"><span><b>Jordan</b></span>' +
         '<span style="display:inline-flex;gap:8px;align-items:center">' + esc(ts) + ' ' + tagPill(c.contextWeaveTag) + '</span></div>' +
         '<div class="ebd">' + esc(ans) + '</div></div>';
+      else if (isWaiting(c)) msgs += '<div class="em maya"><div class="eh"><span><b>Jordan</b></span>' +
+        '<span style="display:inline-flex;gap:8px;align-items:center">' + waitingPill(c) + '</span></div>' +
+        '<div class="ebd">Waiting for sign-off. Jordan will reply once this has been approved.</div></div>';
     } else {
       const init = (sender[0] || 'U').toUpperCase();
       msgs = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
@@ -6095,10 +6101,13 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
         '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> \u00b7 ' +
         esc(ts) + ' ' + tagPill(c.contextWeaveTag) + '</div>' +
         '<div class="bub">' + esc(ans) + '</div></div></div>';
+      else if (isWaiting(c)) msgs += '<div class="chatrow maya"><span class="mini m">J</span>' +
+        '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> ' + waitingPill(c) + '</div>' +
+        '<div class="bub">Waiting for sign-off. Jordan will reply once this has been approved.</div></div></div>';
     }
     const rside = '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
       (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '') +
-      '<div class="note">Status: ' + esc(c.status || '') + '</div>' +
+      '<div class="note">Status: ' + esc(isWaiting(c) ? 'Waiting for sign-off' : (c.status || '')) + '</div>' +
       '<div class="note" style="font-size:12px;color:var(--mut)">Channel: ' + esc(c.channel || '') + '</div></div>';
     return '<div class="read"><div class="rhead"><div style="min-width:0">' +
       '<div style="display:flex;gap:10px;align-items:center">' + CW.chi(ch, true) +
