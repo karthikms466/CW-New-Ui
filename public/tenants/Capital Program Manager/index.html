@@ -6119,11 +6119,28 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       '<div class="rside">' + rside + '</div></div></div>';
   }
 
+  /* The worker saves a fresh waiting-for-sign-off record on every cycle, so one email can
+     arrive many times. Keep one record per message: an answered record wins, otherwise the newest. */
+  function dedupe(records) {
+    const best = new Map(), order = [];
+    records.forEach(function (r) {
+      const k = (r.channel || '') + '|' + (r.messageId || r.id);
+      if (!best.has(k)) { best.set(k, r); order.push(k); return; }
+      const cur = best.get(k);
+      const rAns = !!(r.replyText || r.answer), cAns = !!(cur.replyText || cur.answer);
+      if ((rAns && !cAns) || (rAns === cAns && (r.timestamp || '') > (cur.timestamp || ''))) best.set(k, r);
+    });
+    return order.map(function (k) { return best.get(k); });
+  }
+  const sortNewest = function (records) {
+    return dedupe(records).sort(function (a, b) { return (b.timestamp || '').localeCompare(a.timestamp || ''); });
+  };
+
   function load() {
     if (_state !== 'idle') return;
     const data = window.CW_JORDAN_DATA;
     if (data && Array.isArray(data.records) && data.records.length) {
-      _convs = data.records.slice().sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+      _convs = sortNewest(data.records);
       _state = 'loaded';
     } else {
       _state = 'empty';
@@ -6205,9 +6222,7 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       clearTimeout(tmo);
       _refreshing = false;
       if (e.data.data && Array.isArray(e.data.data.records)) {
-        _convs = e.data.data.records.slice().sort(function (a, b) {
-          return (b.timestamp || '').localeCompare(a.timestamp || '');
-        });
+        _convs = sortNewest(e.data.data.records);
         _state = _convs.length ? 'loaded' : 'empty';
       }
       CW.render();
