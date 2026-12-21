@@ -19,6 +19,25 @@ export async function fetchJordanData() {
   }
 }
 
+/**
+ * Release a reply that is waiting for sign-off (the inbox "Sign off" button).
+ * Returns { ok: true, status } or { ok: false, error } and never throws.
+ */
+export async function signOffJordan({ messageId, scenarioId, approvedBy }) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/public/sign-off`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message_id: messageId, scenario_id: scenarioId, approved_by: approvedBy }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) return { ok: false, error: body.detail || `Sign-off failed (${res.status})` }
+    return { ok: true, status: body.status }
+  } catch {
+    return { ok: false, error: 'Could not reach the sign-off service' }
+  }
+}
+
 /** Re-read the latest history from S3 via the Lambda API. */
 export async function refreshJordanData() {
   const data = await fetchJordanData()

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { tenants } from './tenants.js'
-import { fetchJordanData, refreshJordanData } from './tenants/capital-program-manager/jordanService.js'
+import { fetchJordanData, refreshJordanData, signOffJordan } from './tenants/capital-program-manager/jordanService.js'
 
 const clean = (v) => String(v).replace(/[<>&"'`\\]/g, '')
 const nameFromEmail = (email) =>
@@ -24,6 +24,18 @@ export default function App() {
       } catch (err) {
         e.source.postMessage({ type: 'JORDAN_DATA', error: err.message }, '*')
       }
+    }
+    window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
+  }, [])
+
+  // Proxy JORDAN_SIGNOFF (the inbox "Sign off" button) to the API and report the result.
+  useEffect(() => {
+    const handler = async (e) => {
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_SIGNOFF') return
+      const { messageId, scenarioId, approvedBy } = e.data
+      const result = await signOffJordan({ messageId, scenarioId, approvedBy })
+      e.source.postMessage({ type: 'JORDAN_SIGNOFF_RESULT', messageId, ...result }, '*')
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)

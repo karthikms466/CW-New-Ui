@@ -6048,7 +6048,24 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
   const tagPill = t => { const m = TAG_MAP[t]; return m ? pill(m[0], m[1]) : ''; };
   /* A record held for approval has no answer yet; say so instead of showing a bare question. */
   const isWaiting = c => String(c.status || '').toUpperCase() === 'WAITING_FOR_SIGN_OFF' && !(c.replyText || c.answer);
-  const waitingPill = c => isWaiting(c) ? pill('Waiting for sign-off', 'warn') : '';
+  /* Sign-off button state per Gmail message: 'sending' | 'done' | {error}. */
+  const _signing = {};
+  const waitingPill = c => {
+    if (!isWaiting(c)) return '';
+    return _signing[c.messageId] === 'done' ? pill('Signed off \u00b7 sending reply', 'ok') : pill('Waiting for sign-off', 'warn');
+  };
+  /* What sits in Jordan's slot while a reply is held for sign-off: the button and its state. */
+  function signOffBox(c) {
+    const st = _signing[c.messageId];
+    let note = 'Jordan will reply once this has been signed off.', btn = '';
+    if (st === 'sending') note = 'Signing off\u2026';
+    else if (st === 'done') note = 'Signed off. Jordan is sending the reply and it will appear here shortly.';
+    else {
+      if (st && st.error) note = 'Could not sign off: ' + st.error;
+      btn = '<div style="margin-top:10px"><button class="btn pri sm" data-a="jordansignoff" data-v="' + esc(c.id) + '">Sign off</button></div>';
+    }
+    return '<div>' + esc(note) + '</div>' + btn;
+  }
 
   function fmtTime(ts) {
     if (!ts) return '';
@@ -6091,7 +6108,7 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
         '<div class="ebd">' + esc(ans) + '</div></div>';
       else if (isWaiting(c)) msgs += '<div class="em maya"><div class="eh"><span><b>Jordan</b></span>' +
         '<span style="display:inline-flex;gap:8px;align-items:center">' + waitingPill(c) + '</span></div>' +
-        '<div class="ebd">Waiting for sign-off. Jordan will reply once this has been approved.</div></div>';
+        '<div class="ebd">' + signOffBox(c) + '</div></div>';
     } else {
       const init = (sender[0] || 'U').toUpperCase();
       msgs = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
@@ -6103,7 +6120,7 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
         '<div class="bub">' + esc(ans) + '</div></div></div>';
       else if (isWaiting(c)) msgs += '<div class="chatrow maya"><span class="mini m">J</span>' +
         '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> ' + waitingPill(c) + '</div>' +
-        '<div class="bub">Waiting for sign-off. Jordan will reply once this has been approved.</div></div></div>';
+        '<div class="bub">' + signOffBox(c) + '</div></div></div>';
     }
     const rside = '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
       (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '') +
@@ -6208,6 +6225,37 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
   CW.A.jordanopen = function (v) {
     _selId = (_selId === v) ? null : v;
     CW.render();
+  };
+
+  CW.A.jordansignoff = function (v) {
+    const c = _convs.find(function (x) { return x.id === v; });
+    if (!c || !isWaiting(c) || _signing[c.messageId] === 'sending' || _signing[c.messageId] === 'done') return;
+    const mid = c.messageId;
+    _signing[mid] = 'sending';
+    CW.render();
+    const tmo = setTimeout(function () {
+      window.removeEventListener('message', onResult);
+      _signing[mid] = { error: 'no response, please try again' };
+      CW.render();
+    }, 20000);
+    function onResult(e) {
+      if (!e.data || e.data.type !== 'JORDAN_SIGNOFF_RESULT' || e.data.messageId !== mid) return;
+      window.removeEventListener('message', onResult);
+      clearTimeout(tmo);
+      if (e.data.ok) {
+        _signing[mid] = 'done';
+        /* The worker sends the reply within about a minute: re-read a few times. */
+        [12000, 30000, 55000, 85000].forEach(function (ms) { setTimeout(CW.A.jordanrefresh, ms); });
+      } else {
+        _signing[mid] = { error: e.data.error || 'sign-off failed' };
+      }
+      CW.render();
+    }
+    window.addEventListener('message', onResult);
+    window.parent.postMessage({
+      type: 'JORDAN_SIGNOFF', messageId: mid, scenarioId: c.scenarioId,
+      approvedBy: (window.CW_USER && window.CW_USER.email) || '',
+    }, '*');
   };
 
   CW.A.jordanrefresh = function () {
