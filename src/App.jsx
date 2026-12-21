@@ -53,7 +53,8 @@ export default function App() {
     // Load the tenant HTML and Jordan conversation data in parallel, then inject both inline.
     // Injecting data avoids any cross-origin fetch from inside the srcdoc iframe.
     Promise.all([
-      fetch(`/tenants/${encodeURIComponent(folder)}/index.html`).then((r) => r.text()),
+      // no-cache = always revalidate with the server (cheap 304 when unchanged), so a new deploy shows up at once
+      fetch(`/tenants/${encodeURIComponent(folder)}/index.html`, { cache: 'no-cache' }).then((r) => r.text()),
       fetchJordanData(),
     ]).then(([html, jordanData]) => {
       const safeJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c')
