@@ -6094,6 +6094,15 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       '<div class="acts"><span class="grow">' + (file ? fileTile(file, c) : '') + '</span>' + btn + '</div></div>';
   }
 
+  /* In the reader every message shows its time; older ones show the date as well ("Dec 21, 08:04 AM"). */
+  function fmtFull(ts) {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts), t = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + t;
+    } catch (e) { return ''; }
+  }
+
   function fmtTime(ts) {
     if (!ts) return '';
     try {
@@ -6117,7 +6126,8 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     }
     return '<button class="r2" data-a="jordanopen" data-v="' + esc(c.id) + '" aria-current="' + (_selId === c.id) + '">' +
       chi + '<span class="b"><span class="l1"><span>' + esc(sender) + '</span><time>' + esc(fmtTime(c.timestamp)) + '</time></span>' +
-      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + waitingPill(c) + '</span></span></button>';
+      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + waitingPill(c) +
+      (c._thread ? '<span class="note" style="font-size:12px">' + c._thread.length + (ch === 'email' ? ' emails' : ' messages') + '</span>' : '') + '</span></span></button>';
   }
 
   /* Plain-text clean-up for mail bodies: Windows line breaks and padding spaces from the Gmail API. */
@@ -6160,7 +6170,7 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     document.body.classList.remove('peeking');
   }
   function thread(c) {
-    const when = function (t) { return t ? ' \u00b7 ' + esc(fmtTime(t)) : ''; };
+    const when = function (t) { return t ? ' \u00b7 ' + esc(fmtFull(t)) : ''; };
     const row = function (k, v) { return '<div style="margin:0 0 12px"><div class="lbl" style="margin:0 0 4px">' + k + '</div>' + v + '</div>'; };
     const box = function (t) { return '<div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff">' + esc(cleanText(t)) + '</div>'; };
     const ans = c.replyText || c.answer || '';
@@ -6221,8 +6231,8 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
 
   /* One email of a chain: what the person sent, then Jordan's reply on the same thread (if it has gone). */
   function emailPair(r) {
-    const sender = r.sender || r.userEmail || 'Unknown', ans = r.replyText || r.answer || '', ts = fmtTime(r.timestamp);
-    const rts = r.receivedAt ? fmtTime(r.receivedAt) : ts;
+    const sender = r.sender || r.userEmail || 'Unknown', ans = r.replyText || r.answer || '', ts = fmtFull(r.timestamp);
+    const rts = r.receivedAt ? fmtFull(r.receivedAt) : ts;
     const files = Array.isArray(r.attachments) ? r.attachments : [];
     const fileTiles = files.length ? '<div class="atts" style="padding:0 14px 12px">' + files.map(function (f) { return fileTile(f, r); }).join('') + '</div>' : '';
     let h = '<div class="em"><div class="eh"><span><b>' + esc(sender) + '</b> &lt;' + esc(r.userEmail || sender) + '&gt; <span class="note">to Jordan</span></span><time>' + esc(rts) + '</time></div>' +
@@ -6234,56 +6244,73 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     return h;
   }
 
+  const isEmailRec = r => toCWch(r.channel) === 'email';
+  const itemsOf = c => c._thread || [c];
+
+  /* One Google Chat message and Jordan's answer. */
+  function chatPair(r) {
+    const sender = r.sender || r.userEmail || 'Unknown', ans = r.replyText || r.answer || '', ts = fmtFull(r.timestamp);
+    const init = (sender[0] || 'U').toUpperCase();
+    let h = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
+      '<div style="min-width:0"><div class="nm"><b>' + esc(sender) + '</b> \u00b7 ' + esc(fmtFull(r.receivedAt || r.timestamp)) + '</div>' +
+      '<div class="bub">' + esc(r.question || '') + '</div></div></div>';
+    if (ans) h += '<div class="chatrow maya"><span class="mini m">J</span>' +
+      '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> \u00b7 ' +
+      esc(ts) + ' ' + tagPill(r.contextWeaveTag) + '</div>' +
+      '<div class="bub">' + esc(ans) + '</div>' + (r.trace ? CW.traceH(r.trace) : '') + '</div></div>';
+    else if (isWaitingRec(r)) h += '<div class="chatrow maya"><span class="mini m">J</span>' +
+      '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> ' + waitingPill(r) + '</div>' +
+      '<div class="bub">' + signOffBox(r) + '</div></div></div>';
+    return h;
+  }
+
+  /* "Work this started": the goal an email opened, with its document. */
+  function goalCardFor(r) {
+    const g = r.goal;
+    if (!(g && g.title)) return '';
+    const fin = g.status === 'finished', stopped = g.status === 'stopped';
+    const gp = fin ? '<span class="pill ok">Done</span>' : stopped ? '<span class="pill">Stopped</span>' : '<span class="pill warn">Waiting for sign-off</span>';
+    const cr = r.creation;
+    const crTile = cr && cr.file ? '<div class="atts" style="margin-top:8px">' + fileTile(cr.file, r, true) + '</div>' : '';
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h4 style="margin:0">Work this started</h4>' + gp + '</div>' +
+      '<div style="margin-top:6px">' + esc(g.title) + '</div>' + (g.routine ? '<div class="note">' + esc(g.routine) + '</div>' : '') + crTile + '</div>';
+  }
+
+  /* Everything one person has said to Jordan, emails and Google Chat together, as one chain. */
   function convReader(c) {
-    const ch = toCWch(c.channel);
-    const first = (c._thread && c._thread[0]) || c;
+    const items = itemsOf(c), multi = items.length > 1, first = items[0];
     const sender = first.sender || first.userEmail || 'Unknown';
-    const title = (ch === 'email' && first.subject) ? first.subject : sender;
-    const ans = c.replyText || c.answer || '';
-    const ts = fmtTime(c.timestamp);
-    let msgs = '';
-    if (ch === 'email') {
-      msgs = (c._thread || [c]).map(emailPair).join('');
-    } else {
-      const init = (sender[0] || 'U').toUpperCase();
-      msgs = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
-        '<div style="min-width:0"><div class="nm"><b>' + esc(sender) + '</b> \u00b7 ' + esc(ts) + '</div>' +
-        '<div class="bub">' + esc(c.question || '') + '</div></div></div>';
-      if (ans) msgs += '<div class="chatrow maya"><span class="mini m">J</span>' +
-        '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> \u00b7 ' +
-        esc(ts) + ' ' + tagPill(c.contextWeaveTag) + '</div>' +
-        '<div class="bub">' + esc(ans) + '</div>' + (c.trace ? CW.traceH(c.trace) : '') + '</div></div>';
-      else if (isWaiting(c)) msgs += '<div class="chatrow maya"><span class="mini m">J</span>' +
-        '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> ' + waitingPill(c) + '</div>' +
-        '<div class="bub">' + signOffBox(c) + '</div></div></div>';
-    }
-    const base = (c._thread || [c]).filter(function (x) { return x.goal; }).pop() || c;  // the email that opened the goal
-    const g = base.goal;
-    let goalCard = '';
-    if (g && g.title) {
-      const fin = g.status === 'finished', stopped = g.status === 'stopped';
-      const gp = fin ? '<span class="pill ok">Done</span>' : stopped ? '<span class="pill">Stopped</span>' : '<span class="pill warn">Waiting for sign-off</span>';
-      const cr = base.creation;
-      const crTile = cr && cr.file ? '<div class="atts" style="margin-top:8px">' + fileTile(cr.file, base, true) + '</div>' : '';
-      goalCard = '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h4 style="margin:0">Work this started</h4>' + gp + '</div>' +
-        '<div style="margin-top:6px">' + esc(g.title) + '</div>' + (g.routine ? '<div class="note">' + esc(g.routine) + '</div>' : '') + crTile + '</div>';
-    }
-    const evs = Array.isArray(base.events) && base.events.length
-      ? '<div class="card"><h4 style="margin:0 0 6px">Activity</h4>' + base.events.map(function (e) {
-          return '<div class="note">' + esc(fmtTime(e.at)) + ' \u00b7 ' + esc(String(e.event || '').replace(/ method=.*$/, '')) + '</div>';
-        }).join('') + '</div>' : '';
-    const rside = goalCard + '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
-      (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '') +
-      '<div class="note">Status: ' + esc(isWaiting(c) ? 'Waiting for sign-off' : (c.status || '')) + '</div>' +
-      '<div class="note" style="font-size:12px;color:var(--mut)">Channel: ' + esc(c.channel || '') + '</div></div>' + evs;
-    const banner = (ch === 'email' && isWaiting(c)) ? signOffBanner(c._waiting || c) : '';
+    const chans = [];
+    items.forEach(function (r) { const k = toCWch(r.channel); if (chans.indexOf(k) < 0) chans.push(k); });
+    const label = function (k) { return k === 'email' ? 'Email' : 'Google Chat'; };
+    const title = (!multi && isEmailRec(first) && first.subject) ? first.subject : sender;
+
+    const msgs = items.map(function (r) {
+      const lead = !(multi && isEmailRec(r)) ? '' : '<div class="note" style="margin:0 0 6px"><b>Subject</b> \u00b7 ' + esc(r.subject || '(no subject)') + '</div>';
+      return '<div style="margin:0 0 18px">' + lead + (isEmailRec(r) ? emailPair(r) : chatPair(r)) + '</div>';
+    }).join('');
+
+    const withGoal = items.filter(function (r) { return r.goal; });
+    const latestEv = items.filter(function (r) { return Array.isArray(r.events) && r.events.length; }).pop();
+    const evs = latestEv ? '<div class="card"><h4 style="margin:0 0 6px">Activity</h4>' + latestEv.events.map(function (e) {
+      return '<div class="note">' + esc(fmtFull(e.at)) + ' \u00b7 ' + esc(String(e.event || '').replace(/ method=.*$/, '').replace(/\s*\d{4}-\d\d-\d\dT[\d:.]+Z?/, '')) + '</div>';
+    }).join('') + '</div>' : '';
+    const last = items[items.length - 1];
+    const who = '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
+      (multi ? '<div class="note">' + items.length + (isEmailRec(first) ? ' emails' : ' messages') + ' \u00b7 ' + chans.map(label).join(', ') + '</div>'
+             : (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '')) +
+      '<div class="note">Status: ' + esc(isWaiting(c) ? 'Waiting for sign-off' : (last.status || '')) + '</div>' +
+      (multi ? '' : '<div class="note" style="font-size:12px;color:var(--mut)">Channel: ' + esc(c.channel || '') + '</div>') + '</div>';
+    const rside = withGoal.map(goalCardFor).join('') + who + evs;
+    const banner = items.filter(function (r) { return isEmailRec(r) && isWaitingRec(r); }).map(signOffBanner).join('');
+
     return '<div class="read"><div class="rhead"><div style="min-width:0">' +
-      '<div style="display:flex;gap:10px;align-items:center">' + CW.chi(ch, true) +
+      '<div style="display:flex;gap:10px;align-items:center">' + CW.chi(toCWch(last.channel), true) +
       '<h1 class="pg" style="font-size:20px">' + esc(title) + '</h1></div>' +
-      '<div class="hmeta"><span>' + (ch === 'email' ? 'Email' : 'Google Chat') + '</span>' +
+      '<div class="hmeta"><span>' + chans.map(label).join(' + ') + '</span>' +
       '<span>From <b>' + esc(sender) + '</b></span><span>To <b>Jordan</b></span></div>' +
       '</div></div>' + banner +
-      '<div class="rgrid"><div class="msgs"' + (ch === 'email' ? ' style="gap:0"' : '') + '>' + msgs + '</div>' +
+      '<div class="rgrid"><div class="msgs"' + (!multi && isEmailRec(first) ? ' style="gap:0"' : '') + '>' + msgs + '</div>' +
       '<div class="rside">' + rside + '</div></div></div>';
   }
 
@@ -6300,12 +6327,12 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
     });
     return order.map(function (k) { return best.get(k); });
   }
-  /* Emails on the same Gmail thread are one chain: the row is the newest email, and the reader
-     shows every email of the thread in order (_thread). */
+  /* One person's emails are one chain and their Google Chat messages are another (_thread, oldest first).
+     The row shows the newest message of the chain. */
   function groupThreads(list) {
     const groups = new Map(), order = [];
     list.forEach(function (r) {
-      const k = r.channel === 'gmail' && r.threadId ? 'g|' + r.threadId : 'i|' + r.id;
+      const k = 'u|' + toCWch(r.channel) + '|' + String(r.sender || r.userEmail || r.id).toLowerCase();
       if (!groups.has(k)) { groups.set(k, []); order.push(k); }
       groups.get(k).push(r);
     });
@@ -6340,7 +6367,26 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
   CW.V.inbox.after = function (p) {
     if (_origAfter) _origAfter.call(CW.V.inbox, p);
     if (_state === 'idle') { load(); CW.render(); }
+    restoreScroll();
   };
+
+  /* The page is redrawn from scratch on every refresh, which sent both panes back to the top.
+     Open a chain at its newest message (like a chat app); on a redraw keep where you were, and
+     keep following the end if you were already at the end. */
+  const _scr = { sel: null, read: 0, readEnd: true, list: 0 };
+  document.addEventListener('scroll', function (e) {
+    const t = e.target;
+    if (!t || !t.classList) return;
+    if (t.classList.contains('read')) { _scr.read = t.scrollTop; _scr.readEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 40; }
+    else if (t.classList.contains('iscroll')) _scr.list = t.scrollTop;
+  }, true);
+  function restoreScroll() {
+    const rd = document.querySelector('.read'), ls = document.querySelector('.iscroll');
+    if (ls) ls.scrollTop = _scr.list;
+    if (!rd) return;
+    if (_scr.sel !== _selId) { _scr.sel = _selId; _scr.readEnd = true; }
+    rd.scrollTop = _scr.readEnd ? rd.scrollHeight : _scr.read;
+  }
 
   /* Override inbox main to prepend the Live section and add a Refresh button to the search bar. */
   const _origMain = CW.V.inbox.main;
@@ -6348,8 +6394,8 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
   const LIVE_TABS = [
     ['need', 'Needs you', function (c) { return isWaiting(c); }],
     ['all', 'All', function () { return true; }],
-    ['Goal', 'Became work', function (c) { return c.contextWeaveTag === 'Became work' || c.contextWeaveTag === 'Goal'; }],
-    ['Refused', 'Refused', function (c) { return c.contextWeaveTag === 'Refused'; }],
+    ['Goal', 'Became work', function (c) { return itemsOf(c).some(function (r) { return r.contextWeaveTag === 'Became work' || r.contextWeaveTag === 'Goal'; }); }],
+    ['Refused', 'Refused', function (c) { return itemsOf(c).some(function (r) { return r.contextWeaveTag === 'Refused'; }); }],
   ];
 
   CW.V.inbox.main = function (p) {
@@ -6393,14 +6439,16 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
       if (tabDef) filtered = filtered.filter(tabDef[2]);
     }
     if (chf !== 'all') {
-      filtered = filtered.filter(function (c) { return toCWch(c.channel) === chf; });
+      filtered = filtered.filter(function (c) { return itemsOf(c).some(function (r) { return toCWch(r.channel) === chf; }); });
     }
     if (q) {
       filtered = filtered.filter(function (c) {
-        return (c.sender || '').toLowerCase().indexOf(q) >= 0 ||
-          (c.question || '').toLowerCase().indexOf(q) >= 0 ||
-          (c.subject || '').toLowerCase().indexOf(q) >= 0 ||
-          (c.answer || '').toLowerCase().indexOf(q) >= 0;
+        return itemsOf(c).some(function (r) {
+          return (r.sender || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.question || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.subject || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.answer || '').toLowerCase().indexOf(q) >= 0;
+        });
       });
     }
 
