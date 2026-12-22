@@ -1,0 +1,12 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    --extra-index-url https://pypi.org/simple
+
+COPY app/ app/
+
+# Default entrypoint is the API; override CMD in Worker Lambda config
+CMD ["app.lambda_api.handler"]

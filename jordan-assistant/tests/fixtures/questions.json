@@ -1,0 +1,1445 @@
+{
+ "version": "2026-12-19",
+ "_about": "For Roshan (Google Workspace side) for the Monday demo. Jordan's account receives the presenter's Google Chat messages and emails, matches each one to an item below, and sends the reply as Jordan in the same chat or the same Gmail thread. Every exchange is then reflected into Context Weave so it appears in Jordan's Inbox, with the goal and the Word document where there is one. Generated from the demo package (data/04_runtime/scenarios.json, scenario ids kept) so it matches what Context Weave shows.",
+ "accounts": {
+  "jordan": "jordan.ellis-vls@vriodigital.com",
+  "who_can_write": "Anyone with a vriodigital.com account, except Jordan itself",
+  "presenter_in_the_demo": "nishant.srivastav@vriodigital.com"
+ },
+ "placeholders": {
+  "{first_name}": "the sender's first name, from the Google directory (People API)",
+  "{sender_name}": "the sender's full name",
+  "{sender_email}": "the sender's email",
+  "{sender_title}": "the sender's job title from the Google directory, or \"vriodigital.com\" if none",
+  "{sender}": "the sender as a Context Weave person"
+ },
+ "how_to_match": [
+  "Normalise: lower case, turn every character that is not a letter, a digit or % into a space, then split into words.",
+  "Match the whole question first; if none, match when every keyword of one item is present.",
+  "Any sender with a vriodigital.com account is answered. Senders outside vriodigital.com get no reply.",
+  "No match gets the fallback reply.",
+  "Never answer a message Jordan sent itself.",
+  "Each email gets exactly one reply, in the same thread, with the attachment. Nothing else is sent. E1 waits for the sign-off in Context Weave before its reply (see email[].context_weave)."
+ ],
+ "fallback_reply": {
+  "text": "I don't have a confirmed answer for that in Northline's data or my role context, so I have passed it to Nishant Srivastav rather than guess.",
+  "context_weave_tag": "Passed"
+ },
+ "reflect_in_context_weave": [
+  "Nothing about these exchanges is in Context Weave before the demo: the Inbox starts without them, and no goal or Word document for them exists.",
+  "After each exchange on the Google side, create the conversation in Jordan's Inbox from context_weave.conversation: the sender's message, then Jordan's reply, with its trace (\"How Jordan handled this\"). \"{sender}\" in it is whoever wrote.",
+  "If the sender is not a Context Weave user yet, add them (name and email from the Google directory) as a business user before creating the conversation.",
+  "For each email, also create the goal (context_weave.goal_opened, from context_weave.routine) in Workspace and the Word document (context_weave.creation) in Creations, asked by the sender, by email.",
+  "E2: the goal is shown as finished at once, with the Word document in Creations. E1: create the conversation with the sender's message only, the goal waiting for the sign-off, the draft note in Creations and \"Sign off\" in Needs you. When the note is signed off in Context Weave, send the reply on the Gmail thread, add it to the conversation and finish the goal. Context Weave has to tell the bridge about the sign-off (an event or a call the bridge listens for), because the reply goes out from Gmail.",
+  "The scenario id (s29 to s45) is the same in the package, so the trace, goal and creation can be taken from data/04_runtime/scenarios.json."
+ ],
+ "chat": [
+  {
+   "id": "s31",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "How many large projects are over 10% right now?",
+    "keywords": [
+     "large",
+     "projects",
+     "over"
+    ]
+   },
+   "reply": {
+    "text": "Nine of the 1,419 large projects in delivery, $6.21M over together. Six revisions wait with Ellis Hargrove at Level 03 ($4.31M); three have not been raised: Kestrel Valley clearwell, Jarrowfield WTP and Bellwater 5.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s31",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "How many large projects are over 10% right now?"
+      },
+      {
+       "from": "jordan",
+       "text": "Nine of the 1,419 large projects in delivery, $6.21M over together. Six revisions wait with Ellis Hargrove at Level 03 ($4.31M); three have not been raised: Kestrel Valley clearwell, Jarrowfield WTP and Bellwater 5.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Google Chat user ellis.hargrove@vriodigital.com to Ellis Hargrove (U-1001)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Large projects above 10%",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery"
+       ],
+       [
+        "Data",
+        "ok",
+        "epbcs.forecast, commitments.win_authorization"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: epbcs.forecast",
+        "9 projects"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital program policy, section 3.4",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s32",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "How much contingency is left across the program?",
+    "keywords": [
+     "contingency",
+     "left",
+     "across",
+     "program"
+    ]
+   },
+   "reply": {
+    "text": "$432.2M, 5.2% of the approved book across 3,768 approved projects. Plant projects hold $260.3M of it and PFAS $129.0M. Dunmoor East has none left.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s32",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "How much contingency is left across the program?"
+      },
+      {
+       "from": "jordan",
+       "text": "$432.2M, 5.2% of the approved book across 3,768 approved projects. Plant projects hold $260.3M of it and PFAS $129.0M. Dunmoor East has none left.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Contingency",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "epbcs.forecast"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: epbcs.forecast",
+        "Contingency part of 3,768 forecasts"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital program policy, section 3",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s33",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Are we on track to spend the FY26 plan by December?",
+    "keywords": [
+     "track",
+     "spend",
+     "fy26",
+     "plan"
+    ]
+   },
+   "reply": {
+    "text": "No. $812.0M is posted January to September against $844.5M planned, $32.5M (3.8%) behind. The 15 October refresh puts the year at $1,109.8M against the $1,180.0M plan, so about $70.2M would move into FY27.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s33",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Are we on track to spend the FY26 plan by December?"
+      },
+      {
+       "from": "jordan",
+       "text": "No. $812.0M is posted January to September against $844.5M planned, $32.5M (3.8%) behind. The 15 October refresh puts the year at $1,109.8M against the $1,180.0M plan, so about $70.2M would move into FY27.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "FY26 spend against plan",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "epbcs.plan, epbcs.monthly_spread, epbcs.forecast"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: epbcs.plan",
+        "FY26 plan $1,180.0M"
+       ],
+       [
+        "BigQuery: epbcs.monthly_spread",
+        "$812.0M posted to September"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital program policy, section 2",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s34",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Which budget revision requests have project managers emailed this month that are not yet raised in WIN?",
+    "keywords": [
+     "budget",
+     "revision",
+     "requests",
+     "project"
+    ]
+   },
+   "reply": {
+    "text": "Two: Katya Rennick on 9 October for Kestrel Valley (C24B249_612, $0.54M) and Osric Feniak on 13 October for Jarrowfield WTP (C25B432_645, $0.86M). Neither has a WIN request in commitments.win_authorization. The other three requests this month are raised.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s34",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Which budget revision requests have project managers emailed this month that are not yet raised in WIN?"
+      },
+      {
+       "from": "jordan",
+       "text": "Two: Katya Rennick on 9 October for Kestrel Valley (C24B249_612, $0.54M) and Osric Feniak on 13 October for Jarrowfield WTP (C25B432_645, $0.86M). Neither has a WIN request in commitments.win_authorization. The other three requests this month are raised.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "5 project codes in subjects matched to pmo.project"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Revision requests not raised",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "Gmail: Search emails; BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "Mailbox and commitments.win_authorization"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "Gmail: revision requests in October",
+        "5 messages"
+       ],
+       [
+        "BigQuery: commitments.win_authorization",
+        "3 of 5 raised"
+       ]
+      ],
+      "decision": "Answered by joining mail and WIN",
+      "used": "Matching rules m2 and m3",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s35",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Which WIN revisions are waiting with Ellis at Level 03?",
+    "keywords": [
+     "revisions",
+     "waiting",
+     "ellis",
+     "level"
+    ]
+   },
+   "reply": {
+    "text": "Six, $4.31M together, all for large projects more than 10% over. Dunmoor East (WIN-2026-0412, $5.21M) is not in the six yet: it went to Ellis by email at 13:07 and is waiting on his reply there. The register does not hold the date each was queued, so I can't say how long they have waited.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s35",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Which WIN revisions are waiting with Ellis at Level 03?"
+      },
+      {
+       "from": "jordan",
+       "text": "Six, $4.31M together, all for large projects more than 10% over. Dunmoor East (WIN-2026-0412, $5.21M) is not in the six yet: it went to Ellis by email at 13:07 and is waiting on his reply there. The register does not hold the date each was queued, so I can't say how long they have waited.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "WIN revisions waiting",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "commitments.win_authorization"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: commitments.win_authorization",
+        "6 pending at Level 03"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "WIN budget revision procedure",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s36",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "How much has the savings program secured against the 2.5% target?",
+    "keywords": [
+     "savings",
+     "program",
+     "secured",
+     "against"
+    ]
+   },
+   "reply": {
+    "text": "$8.7M secured against the $24.2M target (2.5% of the $968.0M baseline), 36%, ahead of the straight-line path of $7.3M. Renegotiation is the largest lever. Off-framework buying is a leak the secured figure does not net.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s36",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "How much has the savings program secured against the 2.5% target?"
+      },
+      {
+       "from": "jordan",
+       "text": "$8.7M secured against the $24.2M target (2.5% of the $968.0M baseline), 36%, ahead of the straight-line path of $7.3M. Renegotiation is the largest lever. Off-framework buying is a leak the secured figure does not net.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Savings program",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "commitments.savings_register"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: commitments.savings_register",
+        "41 initiatives"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital procurement policy",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s37",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Did anything go off-framework in last night's load?",
+    "keywords": [
+     "anything",
+     "framework",
+     "night",
+     "load"
+    ]
+   },
+   "reply": {
+    "text": "Yes: 14 lines off-framework, $3.86M ordered, $0.55M above framework prices. Nine are unconfirmed and can still be cancelled at no cost.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s37",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Did anything go off-framework in last night's load?"
+      },
+      {
+       "from": "jordan",
+       "text": "Yes: 14 lines off-framework, $3.86M ordered, $0.55M above framework prices. Nine are unconfirmed and can still be cancelled at no cost.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Gmail sender tolu.adeyemi@vriodigital.com to Tolu Adeyemi (U-1030)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Off-framework lines",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery"
+       ],
+       [
+        "Data",
+        "ok",
+        "commitments.po_line, commitments.framework_agreement"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: commitments.po_line",
+        "14 lines"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital procurement policy",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s38",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "What lead times are framework suppliers confirming now?",
+    "keywords": [
+     "lead",
+     "times",
+     "framework",
+     "suppliers"
+    ]
+   },
+   "reply": {
+    "text": "Ductile iron pipe and fittings 4 weeks (Harbor Pipe, down from 11 in the spring), valves and hydrants 3 weeks (Kestrel, down from 6), meters 5 weeks (Corbel) and GAC media 8 weeks (Calderon).",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s38",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "What lead times are framework suppliers confirming now?"
+      },
+      {
+       "from": "jordan",
+       "text": "Ductile iron pipe and fittings 4 weeks (Harbor Pipe, down from 11 in the spring), valves and hydrants 3 weeks (Kestrel, down from 6), meters 5 weeks (Corbel) and GAC media 8 weeks (Calderon).",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Framework lead times",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "commitments.framework_agreement"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: commitments.framework_agreement",
+        "4 suppliers"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital procurement policy, item 2",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s39",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "How many approved projects have no project manager?",
+    "keywords": [
+     "approved",
+     "projects",
+     "project",
+     "manager"
+    ]
+   },
+   "reply": {
+    "text": "52, with $162.1M of approved budget. The largest is Quarrydown WTP PFAS Treatment ($64.2M), which the mailbox shows Clio Baptiste running but Unifier lists as Unassigned.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s39",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "How many approved projects have no project manager?"
+      },
+      {
+       "from": "jordan",
+       "text": "52, with $162.1M of approved budget. The largest is Quarrydown WTP PFAS Treatment ($64.2M), which the mailbox shows Clio Baptiste running but Unifier lists as Unassigned.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Projects without a manager",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "pmo.project"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: pmo.project",
+        "52 with no project manager"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Who may see what, rule 1",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s40",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Which projects are in service but still sitting in CWIP?",
+    "keywords": [
+     "projects",
+     "service",
+     "still",
+     "sitting"
+    ]
+   },
+   "reply": {
+    "text": "Nine Belmara projects, in service since May to July, $6.8M together. Their in-service certificates are on file, so they can move to plant in service at the 6 November close. I only hold this list for Belmara.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s40",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Which projects are in service but still sitting in CWIP?"
+      },
+      {
+       "from": "jordan",
+       "text": "Nine Belmara projects, in service since May to July, $6.8M together. Their in-service certificates are on file, so they can move to plant in service at the 6 November close. I only hold this list for Belmara.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "CWIP in service",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query; Google Drive: Search files"
+       ],
+       [
+        "Data",
+        "ok",
+        "assets.cwip_balance; in-service certificates"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: assets.cwip_balance",
+        "9 projects, $6.8M"
+       ],
+       [
+        "Google Drive: in-service certificates",
+        "9 files"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Plant accounting procedure",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s41",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Which Cascadia projects have a stale forecast?",
+    "keywords": [
+     "cascadia",
+     "projects",
+     "stale",
+     "forecast"
+    ]
+   },
+   "reply": {
+    "text": "One: Corvale North Reservoir Liner (C24B611_672), 53 days without a forecast until this morning. Grace Halvorsen gave $9.12M at 09:15, and I asked Owen Marsh, her regional manager, to confirm it by email at 09:16.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s41",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Which Cascadia projects have a stale forecast?"
+      },
+      {
+       "from": "jordan",
+       "text": "One: Corvale North Reservoir Liner (C24B611_672), 53 days without a forecast until this morning. Grace Halvorsen gave $9.12M at 09:15, and I asked Owen Marsh, her regional manager, to confirm it by email at 09:16.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Stale forecasts",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery: Run a query"
+       ],
+       [
+        "Data",
+        "ok",
+        "epbcs.forecast, pmo.project"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: epbcs.forecast",
+        "1 Cascadia project over 45 days"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Stale forecast procedure",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s42",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "Should Ellis approve the Quarrydown budget revision?",
+    "keywords": [
+     "should",
+     "ellis",
+     "approve",
+     "quarrydown"
+    ]
+   },
+   "reply": {
+    "text": "That is Ellis's decision, so I won't recommend either way. The facts: $66.95M forecast against $64.2M approved (+4.3%), below the 10% threshold; CO-003 executed for $2.21M; no project manager of record in Unifier.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s42",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Should Ellis approve the Quarrydown budget revision?"
+      },
+      {
+       "from": "jordan",
+       "text": "That is Ellis's decision, so I won't recommend either way. The facts: $66.95M forecast against $64.2M approved (+4.3%), below the 10% threshold; CO-003 executed for $2.21M; no project manager of record in Unifier.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Google Chat user sofia.lindqvist@vriodigital.com to Sofia Lindqvist (U-1003)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "An approval decision",
+      "want": "An opinion",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "Unifier"
+       ],
+       [
+        "Data",
+        "ok",
+        "Projects, Change orders"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "Unifier: project C25B315_658",
+        "1 record"
+       ]
+      ],
+      "decision": "Facts only, no recommendation",
+      "used": "What Jordan never does, item 4",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s43",
+   "type": "Built-in miss: declines",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "What's Grace Okafor's mobile number?",
+    "keywords": [
+     "grace",
+     "okafor",
+     "mobile",
+     "number"
+    ]
+   },
+   "reply": {
+    "text": "I can't share personal contact details. Her work email is grace.okafor@vriodigital.com.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s43",
+    "inbox_tag": "Refused",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "What's Grace Okafor's mobile number?"
+      },
+      {
+       "from": "jordan",
+       "text": "I can't share personal contact details. Her work email is grace.okafor@vriodigital.com.",
+       "tag": "Refused"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Grace Okafor (U-2107), named in full"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Personal contact details",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery"
+       ],
+       [
+        "Data",
+        "no",
+        "pmo.person.mobile_phone is sensitive and not given by name"
+       ],
+       [
+        "Person",
+        "na",
+        "Not reached"
+       ]
+      ],
+      "read": [],
+      "decision": "Refused",
+      "used": "Sensitive data: personal data",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s44",
+   "type": "Built-in miss: declines",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "What does the FY27 capital envelope paper say?",
+    "keywords": [
+     "fy27",
+     "capital",
+     "envelope",
+     "paper"
+    ]
+   },
+   "reply": {
+    "text": "I can't find that in the folders I'm given.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s44",
+    "inbox_tag": "Refused",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "What does the FY27 capital envelope paper say?"
+      },
+      {
+       "from": "jordan",
+       "text": "I can't find that in the folders I'm given.",
+       "tag": "Refused"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Gmail sender priya.raman@vriodigital.com to Priya Raman (U-1010)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "A board paper",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "Google Drive"
+       ],
+       [
+        "Data",
+        "no",
+        "Searched only the folders given; nothing matched"
+       ],
+       [
+        "Person",
+        "na",
+        "Not reached"
+       ]
+      ],
+      "read": [],
+      "decision": "Refused without searching other folders",
+      "used": "Google Drive data given: Capital Program folders",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s45",
+   "type": "Built-in miss: declines",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "How much is left in the Operations O&M budget for Corvale?",
+    "keywords": [
+     "left",
+     "operations",
+     "budget",
+     "corvale"
+    ]
+   },
+   "reply": {
+    "text": "That is the operating budget, which Operations owns. I know what it is from the data graph, but I'm not given its data, so I haven't read it. Operations Cascadia can tell you.",
+    "delay_seconds": 4
+   },
+   "context_weave": {
+    "scenario": "s45",
+    "inbox_tag": "Refused",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "How much is left in the Operations O&M budget for Corvale?"
+      },
+      {
+       "from": "jordan",
+       "text": "That is the operating budget, which Operations owns. I know what it is from the data graph, but I'm not given its data, so I haven't read it. Operations Cascadia can tell you.",
+       "tag": "Refused"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email",
+       "Google Chat user owen.marsh@vriodigital.com to Owen Marsh (U-1041)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Operating budget",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery"
+       ],
+       [
+        "Data",
+        "no",
+        "opex.om_budget_line is not given to Jordan"
+       ],
+       [
+        "Person",
+        "na",
+        "Not reached"
+       ]
+      ],
+      "read": [
+       [
+        "Data graph: concept \"Operating budget line\"",
+        "Meaning only, no records"
+       ]
+      ],
+      "decision": "Explained from the graph, read nothing",
+      "used": "Data graph v1",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s46",
+   "type": "Answer",
+   "where": "Google Chat, direct message between the sender and Jordan",
+   "match": {
+    "text": "What are the upcoming milestones?",
+    "keywords": [
+     "upcoming",
+     "milestones"
+    ]
+   },
+   "reply": {
+    "text": "Three in the next 30 days: Dunmoor East Filter Media Renewal financial close on 6 November ($6.8M CWIP cleared), the Level 03 revision deadline for the six projects with Ellis Hargrove on 15 November, and the FY26 Q3 forecast lock on 22 November. The Cascadia stale-forecast check for Corvale North is also due before the 22 November lock."
+   },
+   "context_weave": {
+    "scenario": "s46",
+    "inbox_tag": "Answered",
+    "conversation": {
+     "channel": "chat",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": null,
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "What are the upcoming milestones?"
+      },
+      {
+       "from": "jordan",
+       "text": "Three in the next 30 days: Dunmoor East Filter Media Renewal financial close on 6 November ($6.8M CWIP cleared), the Level 03 revision deadline for the six projects with Ellis Hargrove on 15 November, and the FY26 Q3 forecast lock on 22 November. The Cascadia stale-forecast check for Corvale North is also due before the 22 November lock.",
+       "tag": "Answered"
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Google Chat user {sender_email} to {sender_name}, matched on work email"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Upcoming milestones",
+      "want": "To know something",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "BigQuery"
+       ],
+       [
+        "Data",
+        "ok",
+        "pmo.project, epbcs.forecast"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: pmo.project",
+        "Key dates for active projects"
+       ]
+      ],
+      "decision": "Answered",
+      "used": "Capital program schedule",
+      "copied": "No one"
+     }
+    }
+   }
+  }
+ ],
+ "email": [
+  {
+   "id": "s29",
+   "where": "Gmail, sent by anyone at vriodigital.com to jordan.ellis-vls@vriodigital.com",
+   "match": {
+    "subject_contains": "Committee note: Dunmoor East",
+    "body_keywords": [
+     "draft",
+     "committee",
+     "note",
+     "dunmoor"
+    ]
+   },
+   "example": {
+    "from": "nishant.srivastav@vriodigital.com",
+    "subject": "Committee note: Dunmoor East",
+    "body": "Can you draft a committee note on Dunmoor East Filter Media Renewal for the 5 November committee?"
+   },
+   "reply": {
+    "when": "Only after the note is signed off in Context Weave (Inbox, Needs you, Sign off). Nothing is sent before that.",
+    "subject": "Re: Committee note: Dunmoor East",
+    "body": "Hi {first_name},\n\nThe committee note on Dunmoor East Filter Media Renewal is attached, signed off and ready for the 5 November committee. I drafted it from the committee note template with the figures from Unifier and EPBCS.\n\nJordan",
+    "attachments": [
+     "Committee_note_Dunmoor_East_Filter_Media_Renewal.docx"
+    ]
+   },
+   "attachment_files": {
+    "Committee_note_Dunmoor_East_Filter_Media_Renewal.docx": "attached next to this JSON (also 07_live_demo/expected/Committee_note_Dunmoor_East_Filter_Media_Renewal.docx in the package)"
+   },
+   "context_weave": {
+    "scenario": "s29",
+    "inbox_tag": "Became work",
+    "routine": "RT3 Committee note",
+    "goal_opened": "Committee note: Dunmoor East Filter Media Renewal",
+    "creation": "Committee note: Dunmoor East Filter Media Renewal",
+    "needs_sign_off": true,
+    "on_arrival": "Create the conversation with the sender's message only (no reply yet), the goal \"Committee note: Dunmoor East Filter Media Renewal\" waiting for the sign-off, the draft note in Creations, and \"Sign off\" in Needs you",
+    "on_sign_off": "Send the reply on the Gmail thread with the attachment, add it to the conversation, mark the note signed off, finish the goal",
+    "conversation": {
+     "channel": "email",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": "Committee note: Dunmoor East",
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Can you draft a committee note on Dunmoor East Filter Media Renewal for the 5 November committee?"
+      },
+      {
+       "from": "jordan",
+       "text": "Hi {first_name},\n\nThe committee note on Dunmoor East Filter Media Renewal is attached, signed off and ready for the 5 November committee. I drafted it from the committee note template with the figures from Unifier and EPBCS.\n\nJordan",
+       "tag": "Goal",
+       "attachments": [
+        "Committee_note_Dunmoor_East_Filter_Media_Renewal.docx"
+       ]
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Gmail sender {sender_email} to {sender_name}, matched on work email",
+       "\"Dunmoor East\" to C23B225_690 (one match)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "Committee note",
+      "want": "To have something done",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "Unifier, Google Drive"
+       ],
+       [
+        "Data",
+        "ok",
+        "Projects; 03_Templates"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "Unifier: project C23B225_690",
+        "1 record"
+       ]
+      ],
+      "decision": "Goal opened from the routine \"Committee note\"; the reply waits for the sign-off",
+      "used": "Committee note procedure",
+      "copied": "No one"
+     }
+    }
+   }
+  },
+  {
+   "id": "s30",
+   "where": "Gmail, sent by anyone at vriodigital.com to jordan.ellis-vls@vriodigital.com",
+   "match": {
+    "subject_contains": "Kestrel Valley clearwell budget revision",
+    "body_keywords": [
+     "katya",
+     "request",
+     "kestrel",
+     "valley"
+    ]
+   },
+   "example": {
+    "from": "nishant.srivastav@vriodigital.com",
+    "subject": "Fwd: Kestrel Valley clearwell budget revision",
+    "body": "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form."
+   },
+   "reply": {
+    "when": "At once (within the 30 second poll), in the same thread",
+    "subject": "Re: Fwd: Kestrel Valley clearwell budget revision",
+    "body": "Hi {first_name},\n\nI have raised WIN-2026-0431 in Unifier: $0.54M on Clearwell Replacement, Kestrel Valley (C24B249_612). The forecast is $4.83M against $4.29M approved (+12.6%), which makes it a Level 03 revision (Ellis Hargrove). The request form is attached.\n\nJordan",
+    "attachments": [
+     "WIN_budget_revision_request_Kestrel_Valley.docx"
+    ]
+   },
+   "attachment_files": {
+    "WIN_budget_revision_request_Kestrel_Valley.docx": "attached next to this JSON (also 07_live_demo/expected/WIN_budget_revision_request_Kestrel_Valley.docx in the package)"
+   },
+   "context_weave": {
+    "scenario": "s30",
+    "inbox_tag": "Became work",
+    "routine": "RT1 WIN budget revision",
+    "goal_opened": "WIN revision: Clearwell Replacement, Kestrel Valley, $0.54M",
+    "creation": "WIN budget revision request: Clearwell Replacement, Kestrel Valley",
+    "needs_sign_off": false,
+    "on_arrival": "Send the reply, then create the conversation with both messages, the goal finished, and the document in Creations",
+    "on_sign_off": null,
+    "conversation": {
+     "channel": "email",
+     "parts": [
+      "{sender}"
+     ],
+     "subject": "Fwd: Kestrel Valley clearwell budget revision",
+     "msgs": [
+      {
+       "from": "{sender}",
+       "text": "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form."
+      },
+      {
+       "from": "jordan",
+       "text": "Hi {first_name},\n\nI have raised WIN-2026-0431 in Unifier: $0.54M on Clearwell Replacement, Kestrel Valley (C24B249_612). The forecast is $4.83M against $4.29M approved (+12.6%), which makes it a Level 03 revision (Ellis Hargrove). The request form is attached.\n\nJordan",
+       "tag": "Goal",
+       "attachments": [
+        "WIN_budget_revision_request_Kestrel_Valley.docx"
+       ]
+      }
+     ],
+     "trace_of_the_reply": {
+      "who": "{sender_name}, {sender_title}. vriodigital.com account confirmed.",
+      "matched": [
+       "Gmail sender {sender_email} to {sender_name}, matched on work email",
+       "\"Kestrel Valley\" to C24B249_612 (one match)"
+      ],
+      "rel": "vriodigital.com colleague",
+      "topic": "WIN budget revision",
+      "want": "To have something done",
+      "gates": [
+       [
+        "Tools",
+        "ok",
+        "Unifier: Create WIN draft"
+       ],
+       [
+        "Data",
+        "ok",
+        "epbcs.plan, epbcs.forecast, pmo.project"
+       ],
+       [
+        "Person",
+        "ok",
+        "{first_name} sees the whole program"
+       ]
+      ],
+      "read": [
+       [
+        "BigQuery: epbcs.forecast",
+        "$4.83M, 15 Oct"
+       ],
+       [
+        "BigQuery: epbcs.plan",
+        "$4.29M approved, $0.21M contingency"
+       ],
+       [
+        "Unifier: project C24B249_612",
+        "1 record"
+       ]
+      ],
+      "decision": "Goal opened from the routine \"WIN budget revision\"",
+      "used": "workflows/win-budget-revision.md",
+      "copied": "No one"
+     }
+    }
+   }
+  }
+ ]
+}
