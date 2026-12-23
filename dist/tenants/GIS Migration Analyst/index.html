@@ -7654,6 +7654,571 @@ const oGo=CW.go;CW.go=function(){if(RS.run)stopRun();RS.strip=null;RS.fitFor=nul
 })();
 
 </script>
+<script>
+/* Jordan Live Inbox — reads window.CW_JORDAN_DATA injected by App.jsx (no auth, no fetch). */
+(function () {
+  'use strict';
+
+  /* The page ships with built-in demo conversations (Kelso Ridge, Marc's AFUDC schedule, ...).
+     They are hidden so the inbox shows only what really came in to Jordan. Set to true to
+     show them again under the live ones. */
+  const SHOW_DEMO_INBOX = false;
+
+  let _convs = [];
+  let _all = [];   // every email, one record per message (the chains in _convs are built from these)
+  let _selId = null;
+  let _state = 'idle';
+  let _refreshing = false;
+
+  const { esc, ic, pill } = CW;
+  const toCWch = ch => (ch === 'gmail' || ch === 'email') ? 'email' : 'chat';
+
+  const TAG_MAP = {
+    Answered: ['Answered', 'ok'],
+    Unmatched: ['Unmatched', 'warn'],
+    Refused:   ['Refused',   'stop'],
+    Fallback:  ['No match',  'warn'],
+    Passed:    ['Passed to you', 'warn'],
+    'Became work': ['Became work', 'goal'],
+    Goal:      ['Became work', 'goal'],
+  };
+  const tagPill = t => { const m = TAG_MAP[t]; return m ? pill(m[0], m[1]) : ''; };
+  /* A record held for approval has no answer yet; say so instead of showing a bare question. */
+  const isWaitingRec = c => String(c.status || '').toUpperCase() === 'WAITING_FOR_SIGN_OFF' && !(c.replyText || c.answer);
+  /* a chain is waiting when one of its emails is (that email carries the Sign off button) */
+  const isWaiting = c => c._thread ? !!c._waiting : isWaitingRec(c);
+  /* Sign-off button state per Gmail message: 'sending' | 'done' | {error}. */
+  const _signing = {};
+  const waitingPill = c => {
+    if (!isWaiting(c)) return '';
+    return _signing[c.messageId] === 'done' ? pill('Signed off \u00b7 sending reply', 'ok') : pill('Waiting for sign-off', 'warn');
+  };
+  /* What sits in Jordan's slot while a reply is held for sign-off: the button and its state. */
+  function signOffBox(c) {
+    const st = _signing[c.messageId];
+    let note = 'Jordan will reply once this has been signed off.', btn = '';
+    if (st === 'sending') note = 'Signing off\u2026';
+    else if (st === 'done') note = 'Signed off. Jordan is sending the reply and it will appear here shortly.';
+    else {
+      if (st && st.error) note = 'Could not sign off: ' + st.error;
+      btn = '<div style="margin-top:10px"><button class="btn pri sm" data-a="jordansignoff" data-v="' + esc(c.id) + '">Sign off</button></div>';
+    }
+    return '<div>' + esc(note) + '</div>' + btn;
+  }
+
+  /* The "Needs you" banner for an email that is waiting for sign-off (same layout as the demo's). */
+  function signOffBanner(c) {
+    const st = _signing[c.messageId];
+    const file = (c.creation && c.creation.file) || (c.attachments && c.attachments[0]) || '';
+    const title = (c.creation && c.creation.title) || (c.goal && c.goal.title) || c.subject || 'the document';
+    let note = 'Jordan will reply to ' + (c.sender || 'the sender') + ' on this email, with the document attached, once you sign off.', btn = '';
+    if (st === 'sending') note = 'Signing off\u2026';
+    else if (st === 'done') note = 'Signed off. Jordan is sending the reply and it will appear here shortly.';
+    else {
+      if (st && st.error) note = 'Could not sign off: ' + st.error;
+      btn = '<button class="btn pri" data-a="jordansignoff" data-v="' + esc(c.id) + '">Sign off</button>';
+    }
+    return '<div class="banner"><div style="display:flex;gap:8px;align-items:center"><span class="pill warn">Sign off</span><b>Sign off ' + esc(title) + '</b></div>' +
+      '<div style="margin-top:6px">' + esc(note) + '</div>' +
+      '<div class="acts"><span class="grow">' + (file ? fileTile(file, c) : '') + '</span>' + btn + '</div></div>';
+  }
+
+  /* In the reader every message shows its time; older ones show the date as well ("Dec 21, 08:04 AM"). */
+  function fmtFull(ts) {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts), t = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + t;
+    } catch (e) { return ''; }
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts), now = new Date();
+      if (d.toDateString() === now.toDateString())
+        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    } catch (e) { return ''; }
+  }
+
+  /* Which messages are new: each chain remembers when you last opened it (this browser only).
+     Anything that arrived after that is "New" until you open another chain. */
+  const SEEN_KEY = 'cw_jordan_seen_v1';
+  let _seen = null;
+  try { _seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (e) { _seen = null; }
+  let _firstRun = !_seen;
+  if (!_seen) _seen = {};
+  let _snap = {}, _snapFor = null;    // "last opened" as it was when the open chain was opened
+  const stampOf = r => r.timestamp || r.receivedAt || '';
+  const latestStamp = c => itemsOf(c).reduce(function (m, r) { return stampOf(r) > m ? stampOf(r) : m; }, '');
+  function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(_seen)); } catch (e) { /* private mode */ } }
+  function seenBefore(c) { return (c._key in _snap) ? _snap[c._key] : _seen[c._key]; }
+  function newCount(c) {   // for the list: unread since you last opened the chain
+    const ls = _seen[c._key];
+    return ls ? itemsOf(c).filter(function (r) { return stampOf(r) > ls; }).length : 0;
+  }
+  function markOpened(c) {
+    if (_snapFor !== c._key) { _snap = {}; _snapFor = c._key; }
+    if (!(c._key in _snap)) _snap[c._key] = _seen[c._key] || null;
+    const m = latestStamp(c);
+    if ((_seen[c._key] || '') < m) { _seen[c._key] = m; saveSeen(); }
+  }
+  /* First time in this browser: everything already here counts as seen, so only later arrivals are New. */
+  function initSeen(list) {
+    if (!_firstRun) return;
+    _firstRun = false;
+    list.forEach(function (c) { _seen[c._key] = latestStamp(c); });
+    saveSeen();
+  }
+  /* Gmail-style day headings: Today, Yesterday, then the date. */
+  function dayLabel(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), n = new Date(), y = new Date(n.getTime() - 864e5);
+    if (d.toDateString() === n.toDateString()) return 'Today';
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' });
+  }
+  const pillNew = '<span style="background:var(--acc);color:#fff;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:600">New</span>';
+  const pillLatest = '<span style="border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:0 8px;font-size:11.5px;font-weight:600">Latest</span>';
+
+  function convRow(c) {
+    const ch = toCWch(c.channel);
+    const chi = CW.chi(ch);
+    const sender = c.sender || c.userEmail || '';
+    const preview = (c.question || '').slice(0, 90);
+    let body;
+    if ((c.channel === 'gmail' || c.channel === 'email') && c.subject) {
+      body = '<div class="subj">' + esc(c.subject) + '</div><div class="pv">' + esc(sender) + ': ' + esc(preview) + '</div>';
+    } else {
+      body = '<div class="msgt"><span class="who">' + esc(sender) + ':</span> ' + esc(preview) + '</div>';
+    }
+    return '<button class="r2" data-a="jordanopen" data-v="' + esc(c.id) + '" aria-current="' + (_selId === c.id) + '">' +
+      chi + '<span class="b"><span class="l1"><span>' + esc(sender) + '</span><time>' + esc(fmtTime(c.timestamp)) + '</time></span>' +
+      body + '<span class="tags">' + tagPill(c.contextWeaveTag) + waitingPill(c) +
+      (c._thread ? '<span class="note" style="font-size:12px">' + c._thread.length + (ch === 'email' ? ' emails' : ' messages') + '</span>' : '') +
+      (newCount(c) ? '<span style="background:var(--acc);color:#fff;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600">' + newCount(c) + ' new</span>' : '') + '</span></span></button>';
+  }
+
+  /* Plain-text clean-up for mail bodies: Windows line breaks and padding spaces from the Gmail API. */
+  function cleanText(t) { return String(t || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
+  /* The document tile (same look as the demo's attachment tile): icon, title, status, "Open". */
+  function recDocTitle(c, f) {
+    return (c && c.creation && c.creation.file === f && c.creation.title) || String(f || '').replace(/_/g, ' ').replace(/\.docx$/i, '');
+  }
+  function recDocNote(c) {
+    const by = c.approval && c.approval.by;
+    const st = isWaiting(c) ? 'Waiting for sign-off' : (c.creation && c.creation.status === 'signed_off') ? 'Signed off' + (by ? ' by ' + by : '') : '';
+    return 'Document \u00b7 v1' + (st ? ' \u00b7 ' + st : '');
+  }
+  function fileTile(name, c, sm) {
+    const f = String(name || '');
+    return '<button class="att' + (sm ? ' sm' : '') + '" data-a="jordandoc" data-v="' + esc(f) + '" data-r="' + esc(c.id) + '" title="Open ' + esc(f) + '">' +
+      CW.fileIcon('docx', 'sm') + '<span class="attb"><span class="attt">' + esc(recDocTitle(c, f)) + '</span><span class="note">' + esc(recDocNote(c)) +
+      '</span></span><span class="atto">Open</span></button>';
+  }
+
+  /* Open an attached Word document over the page, like the demo's creation window: the document itself,
+     then the subject, the request and Jordan's response. The page is a sandboxed srcdoc, so the parent
+     window fetches the file from the API and posts it back. */
+  const _docs = {};
+  function docPage(d) {
+    const blocks = d.blocks || [];
+    if (!blocks.length) return '<p class="note">This document has no text to preview. Use Download to open it in Word.</p>';
+    return blocks.map(function (b, i) {
+      if (b.type === 'table') return '<table style="border-collapse:collapse;margin:10px 0;width:100%;font-size:13px">' + b.rows.map(function (r) {
+        return '<tr>' + r.map(function (cell) { return '<td style="border:1px solid var(--line);padding:5px 8px;vertical-align:top">' + esc(cell) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</table>';
+      if (i === 0 && b.type !== 'h') return '<div class="lhead">' + esc(b.text) + '</div>';
+      if (b.type === 'h') return '<h2>' + esc(b.text) + '</h2>';
+      return '<p style="white-space:pre-wrap">' + esc(b.text) + '</p>';
+    }).join('');
+  }
+  function closeDoc() {
+    const el = document.getElementById('jpeek');
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+    document.body.classList.remove('peeking');
+  }
+  function thread(c) {
+    const when = function (t) { return t ? ' \u00b7 ' + esc(fmtFull(t)) : ''; };
+    const row = function (k, v) { return '<div style="margin:0 0 12px"><div class="lbl" style="margin:0 0 4px">' + k + '</div>' + v + '</div>'; };
+    const box = function (t) { return '<div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff">' + esc(cleanText(t)) + '</div>'; };
+    const ans = c.replyText || c.answer || '';
+    return '<div style="max-width:780px;margin:18px auto 24px;padding:0 18px">' +
+      row('Subject', '<b>' + esc(c.subject || '(no subject)') + '</b>') +
+      row('Request \u00b7 ' + esc(c.sender || '') + when(c.receivedAt || c.timestamp), box(c.question)) +
+      row('Jordan\u2019s response' + when(ans ? c.timestamp : ''), ans ? box(ans) :
+        '<div class="note">Not sent yet. Jordan replies on this email, with this document attached, once it is signed off.</div>') + '</div>';
+  }
+  function showDoc(name, rid, d, err) {
+    const c = _all.find(function (x) { return x.id === rid; }) || {};
+    let el = document.getElementById('jpeek');
+    if (!el) { el = document.createElement('div'); el.id = 'jpeek'; el.className = 'peek'; document.body.appendChild(el); }
+    const title = recDocTitle(c, name), g = c.goal || {}, ic = CW.ic;
+    const chip = function (icon, t) { return '<span class="crsrc-b static">' + ic(icon, 13) + '<span>' + esc(t) + '</span></span>'; };
+    const by = c.approval && c.approval.by;
+    const stat = isWaiting(c) ? 'Waiting for sign-off' : (c.creation && c.creation.status === 'signed_off') ? 'Signed off' + (by ? ' by ' + by : '') : '';
+    const body = err ? '<div class="docbg"><p style="padding:24px">' + esc(err) + '</p></div>'
+      : !d ? '<div class="docbg"><p class="note" style="padding:24px">Opening the document\u2026</p></div>'
+      : '<div class="docbg"><article class="docpg">' + docPage(d) + '</article></div>' + thread(c);
+    el.hidden = false; document.body.classList.add('peeking');
+    el.innerHTML = '<div class="pkback" data-a="jordandocclose"></div><div class="pkwin" role="dialog" aria-modal="true" aria-labelledby="jpkT"><div class="pkhead">' +
+      CW.fileIcon('docx', 'lg') + '<div style="min-width:0;flex:1"><h2 id="jpkT">' + esc(title) + '</h2><p class="note">Document \u00b7 By Jordan' +
+      (c.sender ? ', asked by ' + esc(c.sender) : '') + ' \u00b7 v1' + (stat ? ' \u00b7 ' + esc(stat) : '') + '</p></div>' +
+      '<div class="pkacts">' + (d ? '<button class="btn sm" data-a="jordandocdl" data-v="' + esc(name) + '">' + ic('down', 14) + 'Download</button>' : '') +
+      '<button class="iconbtn" data-a="jordandocclose" aria-label="Close" title="Close (Esc)">' + ic('x', 18) + '</button></div></div>' +
+      '<div class="crsrc pk"><span class="crsrc-l">Made from</span>' +
+      (g.title ? chip('work', 'Goal: ' + g.title) : '') +
+      chip('mail', 'Asked by ' + (c.sender || 'sender') + ', by email: ' + (c.subject || '')) +
+      (g.routine ? chip('play', 'Routine: ' + g.routine) : '') + '</div>' +
+      '<div class="pkbody cvbody k-doc">' + body + '</div>' +
+      '<div class="pkfoot"><span class="note">' + ic('creations', 13) + ' Kept in Creations.</span><button class="btn sm" data-a="jordandocclose">Close</button></div></div>';
+  }
+  CW.A.jordandoc = function (v, el) {
+    const rid = el && el.dataset ? el.dataset.r : '';
+    if (_docs[v]) { showDoc(v, rid, _docs[v]); return false; }
+    showDoc(v, rid, null);
+    const tmo = setTimeout(function () { window.removeEventListener('message', onDoc); showDoc(v, rid, null, 'The document did not load. Try again.'); }, 20000);
+    function onDoc(e) {
+      if (!e.data || e.data.type !== 'JORDAN_DOC_RESULT' || e.data.name !== v) return;
+      window.removeEventListener('message', onDoc); clearTimeout(tmo);
+      if (e.data.doc) { _docs[v] = e.data.doc; showDoc(v, rid, e.data.doc); }
+      else showDoc(v, rid, null, e.data.error || 'The document could not be opened.');
+    }
+    window.addEventListener('message', onDoc);
+    window.parent.postMessage({ type: 'JORDAN_DOC', name: v }, '*');
+    return false;
+  };
+  CW.A.jordandocclose = function () { closeDoc(); return false; };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDoc(); });
+  CW.A.jordandocdl = function (v) {
+    const d = _docs[v]; if (!d) return false;
+    const bin = atob(d.content_base64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    CW.saveFile(v, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes);
+    return false;
+  };
+
+  /* One email of a chain: what the person sent, then Jordan's reply on the same thread (if it has gone). */
+  function emailPair(r) {
+    const sender = r.sender || r.userEmail || 'Unknown', ans = r.replyText || r.answer || '', ts = fmtFull(r.timestamp);
+    const rts = r.receivedAt ? fmtFull(r.receivedAt) : ts;
+    const files = Array.isArray(r.attachments) ? r.attachments : [];
+    const fileTiles = files.length ? '<div class="atts" style="padding:0 14px 12px">' + files.map(function (f) { return fileTile(f, r); }).join('') + '</div>' : '';
+    let h = '<div class="em"><div class="eh"><span><b>' + esc(sender) + '</b> &lt;' + esc(r.userEmail || sender) + '&gt; <span class="note">to Jordan</span></span><time>' + esc(rts) + '</time></div>' +
+      '<div class="ebd">' + esc(cleanText(r.question)) + '</div></div>';
+    if (ans) h += '<div class="em maya"><div class="eh"><span><b>Jordan</b>' + (r.assistant ? ' &lt;' + esc(r.assistant) + '&gt;' : '') + '</span>' +
+      '<span style="display:inline-flex;gap:8px;align-items:center">' + esc(ts) + ' ' + tagPill(r.contextWeaveTag) + '</span></div>' +
+      '<div class="ebd">' + esc(cleanText(ans)) + '</div>' + fileTiles +
+      (r.trace ? '<div style="padding:0 14px 10px">' + CW.traceH(r.trace) + '</div>' : '') + '</div>';
+    return h;
+  }
+
+  const isEmailRec = r => toCWch(r.channel) === 'email';
+  const itemsOf = c => c._thread || [c];
+
+  /* One Google Chat message and Jordan's answer. */
+  function chatPair(r) {
+    const sender = r.sender || r.userEmail || 'Unknown', ans = r.replyText || r.answer || '', ts = fmtFull(r.timestamp);
+    const init = (sender[0] || 'U').toUpperCase();
+    let h = '<div class="chatrow"><span class="mini">' + esc(init) + '</span>' +
+      '<div style="min-width:0"><div class="nm"><b>' + esc(sender) + '</b> \u00b7 ' + esc(fmtFull(r.receivedAt || r.timestamp)) + '</div>' +
+      '<div class="bub">' + esc(r.question || '') + '</div></div></div>';
+    if (ans) h += '<div class="chatrow maya"><span class="mini m">J</span>' +
+      '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> \u00b7 ' +
+      esc(ts) + ' ' + tagPill(r.contextWeaveTag) + '</div>' +
+      '<div class="bub">' + esc(ans) + '</div>' + (r.trace ? CW.traceH(r.trace) : '') + '</div></div>';
+    else if (isWaitingRec(r)) h += '<div class="chatrow maya"><span class="mini m">J</span>' +
+      '<div style="min-width:0"><div class="nm"><b>Jordan</b> <span class="appb">App</span> ' + waitingPill(r) + '</div>' +
+      '<div class="bub">' + signOffBox(r) + '</div></div></div>';
+    return h;
+  }
+
+  /* "Work this started": the goal an email opened, with its document. */
+  function goalCardFor(r) {
+    const g = r.goal;
+    if (!(g && g.title)) return '';
+    const fin = g.status === 'finished', stopped = g.status === 'stopped';
+    const gp = fin ? '<span class="pill ok">Done</span>' : stopped ? '<span class="pill">Stopped</span>' : '<span class="pill warn">Waiting for sign-off</span>';
+    const cr = r.creation;
+    const crTile = cr && cr.file ? '<div class="atts" style="margin-top:8px">' + fileTile(cr.file, r, true) + '</div>' : '';
+    return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h4 style="margin:0">Work this started</h4>' + gp + '</div>' +
+      '<div style="margin-top:6px">' + esc(g.title) + '</div>' + (g.routine ? '<div class="note">' + esc(g.routine) + '</div>' : '') + crTile + '</div>';
+  }
+
+  /* Everything one person has said to Jordan, emails and Google Chat together, as one chain. */
+  function convReader(c) {
+    const items = itemsOf(c), multi = items.length > 1, first = items[0];
+    const sender = first.sender || first.userEmail || 'Unknown';
+    const chans = [];
+    items.forEach(function (r) { const k = toCWch(r.channel); if (chans.indexOf(k) < 0) chans.push(k); });
+    const label = function (k) { return k === 'email' ? 'Email' : 'Google Chat'; };
+    const title = (!multi && isEmailRec(first) && first.subject) ? first.subject : sender;
+
+    // Newest on top, under day headings, like a mailbox. The newest is marked Latest; anything that came in
+    // after you last opened this chain is marked New.
+    const ordered = items.slice().sort(function (a, b) { return stampOf(b).localeCompare(stampOf(a)); });
+    const ls = seenBefore(c);
+    let lastDay = '';
+    const msgs = ordered.map(function (r, i) {
+      const day = dayLabel(stampOf(r)), isNew = !!ls && stampOf(r) > ls;
+      const dayHead = multi && day !== lastDay ? '<div style="font-weight:600;font-size:13px;color:var(--mut);margin:6px 0 8px">' + esc(day) + '</div>' : '';
+      lastDay = day;
+      const tags = (isNew ? pillNew : '') + (multi && i === 0 ? pillLatest : '');
+      const subj = isEmailRec(r) && multi ? '<b>Subject</b> \u00b7 ' + esc(r.subject || '(no subject)') : '';
+      const lead = (subj || tags) ? '<div class="note" style="margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + subj + tags + '</div>' : '';
+      const hot = isNew || (multi && i === 0);
+      return dayHead + '<div style="margin:0 0 18px;' + (hot ? 'border-left:3px solid var(--acc);padding-left:12px;' : '') + '">' + lead + (isEmailRec(r) ? emailPair(r) : chatPair(r)) + '</div>';
+    }).join('');
+
+    const withGoal = items.filter(function (r) { return r.goal; });
+    const latestEv = items.filter(function (r) { return Array.isArray(r.events) && r.events.length; }).pop();
+    const evs = latestEv ? '<div class="card"><h4 style="margin:0 0 6px">Activity</h4>' + latestEv.events.map(function (e) {
+      return '<div class="note">' + esc(fmtFull(e.at)) + ' \u00b7 ' + esc(String(e.event || '').replace(/ method=.*$/, '').replace(/\s*\d{4}-\d\d-\d\dT[\d:.]+Z?/, '')) + '</div>';
+    }).join('') + '</div>' : '';
+    const last = items[items.length - 1];
+    const who = '<div class="card"><h4 style="margin:0 0 6px">' + esc(sender) + '</h4>' +
+      (multi ? '<div class="note">' + items.length + (isEmailRec(first) ? ' emails' : ' messages') + ' \u00b7 ' + chans.map(label).join(', ') + '</div>'
+             : (c.scenarioId ? '<div class="note">Scenario\u00a0' + esc(c.scenarioId) + '</div>' : '')) +
+      '<div class="note">Status: ' + esc(isWaiting(c) ? 'Waiting for sign-off' : (last.status || '')) + '</div>' +
+      (multi ? '' : '<div class="note" style="font-size:12px;color:var(--mut)">Channel: ' + esc(c.channel || '') + '</div>') + '</div>';
+    const rside = withGoal.slice().reverse().map(goalCardFor).join('') + who + evs;
+    const banner = items.filter(function (r) { return isEmailRec(r) && isWaitingRec(r); }).map(signOffBanner).join('');
+
+    return '<div class="read"><div class="rhead"><div style="min-width:0">' +
+      '<div style="display:flex;gap:10px;align-items:center">' + CW.chi(toCWch(last.channel), true) +
+      '<h1 class="pg" style="font-size:20px">' + esc(title) + '</h1></div>' +
+      '<div class="hmeta"><span>' + chans.map(label).join(' + ') + '</span>' +
+      '<span>From <b>' + esc(sender) + '</b></span><span>To <b>Jordan</b></span></div>' +
+      '</div></div>' + banner +
+      '<div class="rgrid"><div class="msgs"' + (!multi && isEmailRec(first) ? ' style="gap:0"' : '') + '>' + msgs + '</div>' +
+      '<div class="rside">' + rside + '</div></div></div>';
+  }
+
+  /* The worker saves a fresh waiting-for-sign-off record on every cycle, so one email can
+     arrive many times. Keep one record per message: an answered record wins, otherwise the newest. */
+  function dedupe(records) {
+    const best = new Map(), order = [];
+    records.forEach(function (r) {
+      const k = (r.channel || '') + '|' + (r.messageId || r.id);
+      if (!best.has(k)) { best.set(k, r); order.push(k); return; }
+      const cur = best.get(k);
+      const rAns = !!(r.replyText || r.answer), cAns = !!(cur.replyText || cur.answer);
+      if ((rAns && !cAns) || (rAns === cAns && (r.timestamp || '') > (cur.timestamp || ''))) best.set(k, r);
+    });
+    return order.map(function (k) { return best.get(k); });
+  }
+  /* One person's emails are one chain and their Google Chat messages are another (_thread, oldest first).
+     The row shows the newest message of the chain. */
+  function groupThreads(list) {
+    const groups = new Map(), order = [];
+    list.forEach(function (r) {
+      const k = 'u|' + toCWch(r.channel) + '|' + String(r.sender || r.userEmail || r.id).toLowerCase();
+      if (!groups.has(k)) { groups.set(k, []); order.push(k); }
+      groups.get(k).push(r);
+    });
+    const at = function (r) { return r.receivedAt || r.timestamp || ''; };
+    return order.map(function (k) {
+      const g = groups.get(k).slice().sort(function (a, b) { return at(a).localeCompare(at(b)); });
+      if (g.length === 1) { g[0]._key = k; return g[0]; }
+      const head = Object.assign({}, g[g.length - 1]);
+      head._key = k;
+      head._thread = g;
+      head._waiting = g.filter(isWaitingRec)[0] || null;
+      return head;
+    });
+  }
+  const sortNewest = function (records) {
+    _all = dedupe(records);
+    const out = groupThreads(_all).sort(function (a, b) { return (b.timestamp || '').localeCompare(a.timestamp || ''); });
+    initSeen(out);
+    return out;
+  };
+
+  function load() {
+    if (_state !== 'idle') return;
+    const data = window.CW_JORDAN_DATA;
+    if (data && Array.isArray(data.records) && data.records.length) {
+      _convs = sortNewest(data.records);
+      _state = 'loaded';
+    } else {
+      _state = 'empty';
+    }
+  }
+
+  /* Trigger load when user opens the inbox view. */
+  const _origAfter = CW.V.inbox.after;
+  CW.V.inbox.after = function (p) {
+    if (_origAfter) _origAfter.call(CW.V.inbox, p);
+    if (_state === 'idle') { load(); CW.render(); }
+    restoreScroll();
+  };
+
+  /* The page is redrawn from scratch on every refresh, which sent both panes back to the top.
+     A chain opens at the top (newest first); on a redraw keep where you were. */
+  const _scr = { sel: null, read: 0, readEnd: true, list: 0 };
+  document.addEventListener('scroll', function (e) {
+    const t = e.target;
+    if (!t || !t.classList) return;
+    if (t.classList.contains('read')) { _scr.read = t.scrollTop; _scr.readEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 40; }
+    else if (t.classList.contains('iscroll')) _scr.list = t.scrollTop;
+  }, true);
+  function restoreScroll() {
+    const rd = document.querySelector('.read'), ls = document.querySelector('.iscroll');
+    if (ls) ls.scrollTop = _scr.list;
+    if (!rd) return;
+    if (_scr.sel !== _selId) { _scr.sel = _selId; _scr.read = 0; }
+    rd.scrollTop = _scr.read;   // a chain opens at the top, where the newest message is
+  }
+
+  /* Override inbox main to prepend the Live section and add a Refresh button to the search bar. */
+  const _origMain = CW.V.inbox.main;
+  /* Tabs for live conversations (same labels and actions as the demo inbox). */
+  const LIVE_TABS = [
+    ['need', 'Needs you', function (c) { return isWaiting(c); }],
+    ['all', 'All', function () { return true; }],
+    ['Goal', 'Became work', function (c) { return itemsOf(c).some(function (r) { return r.contextWeaveTag === 'Became work' || r.contextWeaveTag === 'Goal'; }); }],
+    ['Refused', 'Refused', function (c) { return itemsOf(c).some(function (r) { return r.contextWeaveTag === 'Refused'; }); }],
+  ];
+
+  CW.V.inbox.main = function (p) {
+    if (_state === 'idle') load();
+    const stateObj = CW.S();
+    const savedConvs = stateObj.convs;
+    // With the demo hidden, build the page shell from an empty demo list.
+    if (!SHOW_DEMO_INBOX) stateObj.convs = [];
+    let orig;
+    try { orig = _origMain.call(CW.V.inbox, p); } finally { stateObj.convs = savedConvs; }
+
+    // Inject refresh button at the right end of the search/filter row
+    const refreshBtn = '<button data-a="jordanrefresh" title="Refresh live data"' +
+      ' style="cursor:pointer;flex-shrink:0;width:28px;height:28px;border:1px solid var(--line);' +
+      'border-radius:5px;background:transparent;color:var(--fg);font-size:16px;' +
+      'display:inline-flex;align-items:center;justify-content:center;padding:0">' +
+      (_refreshing ? '\u231b' : '\u21bb') + '</button>';
+    let withBtn = orig.replace('</div></div><div class="mtabs"', '</div>' + refreshBtn + '</div><div class="mtabs"');
+
+    // Live tab, channel filter and search query
+    const chf = p.ch || 'all';
+    const q = (p.q || '').toLowerCase();
+    const needCount = _convs.filter(isWaiting).length;
+    const tab = SHOW_DEMO_INBOX ? 'all' : (p.tab || (needCount ? 'need' : 'all'));
+    if (!SHOW_DEMO_INBOX) {
+      const tabsHtml = LIVE_TABS.map(function (t) {
+        return '<button class="tab" role="tab" data-a="intab" data-v="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' +
+          t[1] + '<span class="c">' + _convs.filter(t[2]).length + '</span></button>';
+      }).join('');
+      withBtn = withBtn
+        .replace(/(<div class="mtabs" role="tablist">)[\s\S]*?(<\/div><\/div><div class="iscroll">)/, '$1' + tabsHtml + '$2')
+        .replace(/<div class="empty" style="margin:16px">[\s\S]*?<\/div>/, '');
+    }
+    const ri = withBtn.indexOf('<div class="read">');
+    const ilistHtml = ri >= 0 ? withBtn.substring(0, ri) : withBtn;
+    const readHtml  = ri >= 0 ? withBtn.substring(ri)   : '';
+
+    let filtered = _convs;
+    if (!SHOW_DEMO_INBOX) {
+      const tabDef = LIVE_TABS.find(function (t) { return t[0] === tab; });
+      if (tabDef) filtered = filtered.filter(tabDef[2]);
+    }
+    if (chf !== 'all') {
+      filtered = filtered.filter(function (c) { return itemsOf(c).some(function (r) { return toCWch(r.channel) === chf; }); });
+    }
+    if (q) {
+      filtered = filtered.filter(function (c) {
+        return itemsOf(c).some(function (r) {
+          return (r.sender || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.question || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.subject || '').toLowerCase().indexOf(q) >= 0 ||
+            (r.answer || '').toLowerCase().indexOf(q) >= 0;
+        });
+      });
+    }
+
+    // Always have one open (the demo does the same on a wide screen), so there is no empty "Pick a conversation" pane.
+    if (!SHOW_DEMO_INBOX && window.innerWidth > 900 && filtered.length &&
+        !filtered.some(function (c) { return c.id === _selId; })) _selId = filtered[0].id;
+
+    const openNow = _selId ? _convs.find(function (c) { return c.id === _selId; }) : null;
+    if (openNow) markOpened(openNow);
+
+    const demoLbl = SHOW_DEMO_INBOX
+      ? '<div class="lbl" style="padding:8px 14px 4px;border-top:1px solid var(--line);margin-top:4px">Demo</div>' : '';
+    let liveSection = '';
+    if (_state === 'loaded' && _convs.length) {
+      liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
+        (filtered.length ? filtered.map(convRow).join('') :
+          '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations match.</div>') + demoLbl;
+    } else if (_state === 'empty') {
+      liveSection = '<div class="lbl" style="padding:8px 14px 4px">Live \u00b7 Jordan</div>' +
+        '<div class="empty" style="margin:4px 14px 10px;font-size:13px">No conversations yet.</div>' + demoLbl;
+    }
+
+    const enriched = liveSection
+      ? ilistHtml.replace('<div class="iscroll">', '<div class="iscroll">' + liveSection)
+      : ilistHtml;
+    // No "Pick a conversation" placeholder: the open one, else the first in the list (as on a wide screen in the demo).
+    const selConv = _selId ? _convs.find(c => c.id === _selId) : null;
+    return enriched + (selConv ? convReader(selConv) : '');
+  };
+
+  CW.A.jordanopen = function (v) {
+    _selId = v;
+    CW.render();
+  };
+
+  CW.A.jordansignoff = function (v) {
+    const c = _all.find(function (x) { return x.id === v; });
+    if (!c || !isWaitingRec(c) || _signing[c.messageId] === 'sending' || _signing[c.messageId] === 'done') return;
+    const mid = c.messageId;
+    _signing[mid] = 'sending';
+    CW.render();
+    const tmo = setTimeout(function () {
+      window.removeEventListener('message', onResult);
+      _signing[mid] = { error: 'no response, please try again' };
+      CW.render();
+    }, 20000);
+    function onResult(e) {
+      if (!e.data || e.data.type !== 'JORDAN_SIGNOFF_RESULT' || e.data.messageId !== mid) return;
+      window.removeEventListener('message', onResult);
+      clearTimeout(tmo);
+      if (e.data.ok) {
+        _signing[mid] = 'done';
+        /* The worker sends the reply within about a minute: re-read a few times. */
+        [12000, 30000, 55000, 85000].forEach(function (ms) { setTimeout(CW.A.jordanrefresh, ms); });
+      } else {
+        _signing[mid] = { error: e.data.error || 'sign-off failed' };
+      }
+      CW.render();
+    }
+    window.addEventListener('message', onResult);
+    window.parent.postMessage({
+      type: 'JORDAN_SIGNOFF', messageId: mid, scenarioId: c.scenarioId,
+      approvedBy: (window.CW_USER && window.CW_USER.email) || '',
+    }, '*');
+  };
+
+  CW.A.jordanrefresh = function () {
+    if (_refreshing) return;
+    _refreshing = true;
+    CW.render();
+    window.parent.postMessage({ type: 'JORDAN_REFRESH' }, '*');
+    var tmo = setTimeout(function () { _refreshing = false; CW.render(); }, 15000);
+    function onData(e) {
+      if (!e.data || e.data.type !== 'JORDAN_DATA') return;
+      window.removeEventListener('message', onData);
+      clearTimeout(tmo);
+      _refreshing = false;
+      if (e.data.data && Array.isArray(e.data.data.records)) {
+        _convs = sortNewest(e.data.data.records);
+        _state = _convs.length ? 'loaded' : 'empty';
+      }
+      CW.render();
+    }
+    window.addEventListener('message', onData);
+  };
+})();
+</script>
 <script>CW.boot("start");</script>
 </body>
 </html>

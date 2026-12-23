@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { tenants } from './tenants.js'
-import { fetchJordanData, refreshJordanData, signOffJordan, fetchJordanDocument } from './tenants/capital-program-manager/jordanService.js'
+import { serviceFor } from './tenants/services.js'
 
 const clean = (v) => String(v).replace(/[<>&"'`\\]/g, '')
 const nameFromEmail = (email) =>
@@ -10,6 +10,7 @@ const nameFromEmail = (email) =>
 export default function App() {
   const { key } = useParams()
   const raw = sessionStorage.getItem('session:' + key)
+  const svc = serviceFor(raw ? JSON.parse(raw).tenantId : null)
   const [doc, setDoc] = useState(null)
   const iframeRef = useState(null)
 
@@ -17,9 +18,9 @@ export default function App() {
   // then post the result back as JORDAN_DATA so the iframe can update.
   useEffect(() => {
     const handler = async (e) => {
-      if (!e.data || !e.source || e.data.type !== 'JORDAN_REFRESH') return
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_REFRESH' || !svc) return
       try {
-        const data = await refreshJordanData()
+        const data = await svc.refresh()
         e.source.postMessage({ type: 'JORDAN_DATA', data }, '*')
       } catch (err) {
         e.source.postMessage({ type: 'JORDAN_DATA', error: err.message }, '*')
@@ -27,31 +28,31 @@ export default function App() {
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
-  }, [])
+  }, [svc])
 
   // Proxy JORDAN_SIGNOFF (the inbox "Sign off" button) to the API and report the result.
   useEffect(() => {
     const handler = async (e) => {
-      if (!e.data || !e.source || e.data.type !== 'JORDAN_SIGNOFF') return
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_SIGNOFF' || !svc) return
       const { messageId, scenarioId, approvedBy } = e.data
-      const result = await signOffJordan({ messageId, scenarioId, approvedBy })
+      const result = await svc.signOff({ messageId, scenarioId, approvedBy })
       e.source.postMessage({ type: 'JORDAN_SIGNOFF_RESULT', messageId, ...result }, '*')
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
-  }, [])
+  }, [svc])
 
   // Proxy JORDAN_DOC (open an attached Word document in the app).
   useEffect(() => {
     const handler = async (e) => {
-      if (!e.data || !e.source || e.data.type !== 'JORDAN_DOC') return
+      if (!e.data || !e.source || e.data.type !== 'JORDAN_DOC' || !svc) return
       const name = String(e.data.name || '')
-      const result = await fetchJordanDocument(name)
+      const result = await svc.fetchDoc(name)
       e.source.postMessage({ type: 'JORDAN_DOC_RESULT', name, ...result }, '*')
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
-  }, [])
+  }, [svc])
 
   useEffect(() => {
     if (!raw) return
@@ -67,7 +68,7 @@ export default function App() {
     Promise.all([
       // no-cache = always revalidate with the server (cheap 304 when unchanged), so a new deploy shows up at once
       fetch(`/tenants/${encodeURIComponent(folder)}/index.html`, { cache: 'no-cache' }).then((r) => r.text()),
-      fetchJordanData(),
+      svc ? svc.fetchData() : null,
     ]).then(([html, jordanData]) => {
       const safeJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c')
       const jordanScript = jordanData

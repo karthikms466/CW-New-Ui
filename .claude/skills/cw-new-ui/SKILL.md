@@ -66,6 +66,11 @@ CW.logout = function () {
 3. **Hide "ContextWeave" wordmark when sidebar collapsed**: ensure CSS `body.navc .brand .gdocs,body.navc nav.side .gdocs{display:none}` exists (right after the `body.navc .brand{flex-direction:column...}` rule).
 Tenant-002 = GIS Migration Analyst (done). Update the tenant table via the AUTO block (regenerates) and the file map above.
 
+### Live Gmail/Chat inbox per tenant (done for tenant-001 and tenant-002 GIS)
+- Per-tenant service lives in `src/tenants/<name>/` (`capital-program-manager/jordanService.js`, `gis/gisService.js`; each exports fetch/refresh/signOff/fetchDoc, API base from `VITE_<NAME>_API_URL`). Register it in `src/tenants/services.js` keyed by tenant id; `App.jsx` picks it via `serviceFor(tenantId)` (no change to App.jsx needed per tenant).
+- In the tenant html, paste the self-contained `<script>` block that starts with `/* Jordan Live Inbox` (CPM html, ~line 6030 to its `</script>`) just before `<script>CW.boot("start");</script>`. It needs `CW.V.inbox`, `CW.chi`, `CW.traceH`, `CW.fileIcon`, `CW.saveFile`. GIS has it.
+- GIS data separation is backend-side: deploy a second jordan-assistant instance with `S3_PREFIX=assistants/gis/`, then set `VITE_GIS_API_URL`. Until then GIS falls back to the Jordan API URL.
+
 ## Jordan live inbox (Capital Program Manager)
 Data flow: S3 -> `jordan-assistant` Lambda API -> `jordanService.js` -> `App.jsx` -> iframe.
 - `App.jsx` fetches the tenant html + Jordan history in parallel and injects `<script>window.CW_JORDAN_DATA=...</script>` (plus user script) right after `<head>` before `srcDoc`.
@@ -130,12 +135,15 @@ src/
   tenants/
     capital-program-manager/
       jordanService.js
+    gis/
+      gisService.js
+    services.js
   tenants.js
 public/tenants/
   Capital Program Manager/
     index.html (1849 KB)
   GIS Migration Analyst/
-    index.html (2966 KB)
+    index.html (2999 KB)
   tenant-003/
     index.html
   tenant-004/
