@@ -86,7 +86,7 @@ CHAT_SAMPLES = [
 EMAIL_SAMPLES = [
     {
         "subject": "Fwd: Kestrel Valley clearwell budget revision",
-        "question": "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form.",
+        "question": "Katya's request for Kestrel Valley from 9 October. Please raise the WIN budget revision and send me the request form.",
         "answer": "Hi Roshan,\n\nI have raised WIN-2026-0431 in Unifier: $0.54M on Clearwell Replacement, Kestrel Valley (C24B249_612). The forecast is $4.83M against $4.29M approved (+12.6%), which makes it a Level 03 revision (Ellis Hargrove). The request form is attached.\n\nJordan",
         "scenarioId": "s30",
         "contextWeaveTag": "Became work",

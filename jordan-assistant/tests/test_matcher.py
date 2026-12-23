@@ -69,7 +69,7 @@ EMAIL_SCENARIOS = [
         },
         "example": {
             "subject": "Fwd: Kestrel Valley clearwell budget revision",
-            "body": "Katya's request for Kestrel Valley from 9 October is below.",
+            "body": "Katya's request for Kestrel Valley from 9 October.",
         },
         "reply": {"body": "Hi {first_name},\n\nDone.\n\nJordan", "attachments": []},
         "context_weave": {"needs_sign_off": False, "inbox_tag": "Became work"},

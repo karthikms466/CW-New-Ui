@@ -45,7 +45,7 @@ SPACE = "spaces/AAA"
 COMMITTEE_SUBJECT = "Committee note: Dunmoor East"
 COMMITTEE_BODY = "Can you draft a committee note on Dunmoor East Filter Media Renewal for the 5 November committee?"
 KESTREL_SUBJECT = "Fwd: Kestrel Valley clearwell budget revision"
-KESTREL_BODY = "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form."
+KESTREL_BODY = "Katya's request for Kestrel Valley from 9 October. Please raise the WIN budget revision and send me the request form."
 COMMITTEE_DOC = "Committee_note_Dunmoor_East_Filter_Media_Renewal.docx"
 KESTREL_DOC = "WIN_budget_revision_request_Kestrel_Valley.docx"
 

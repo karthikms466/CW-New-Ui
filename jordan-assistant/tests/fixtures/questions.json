@@ -1352,7 +1352,7 @@
    "example": {
     "from": "nishant.srivastav@vriodigital.com",
     "subject": "Fwd: Kestrel Valley clearwell budget revision",
-    "body": "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form."
+    "body": "Katya's request for Kestrel Valley from 9 October. Please raise the WIN budget revision and send me the request form."
    },
    "reply": {
     "when": "At once (within the 30 second poll), in the same thread",
@@ -1383,7 +1383,7 @@
      "msgs": [
       {
        "from": "{sender}",
-       "text": "Katya's request for Kestrel Valley from 9 October is below. Please raise the WIN budget revision and send me the request form."
+       "text": "Katya's request for Kestrel Valley from 9 October. Please raise the WIN budget revision and send me the request form."
       },
       {
        "from": "jordan",
