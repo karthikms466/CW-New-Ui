@@ -21,8 +21,8 @@ class Settings(BaseSettings):
 
     s3_bucket: str
     s3_prefix: str = "assistants/jordan/"
-    questions_key: str = "assistants/jordan/config/questions.json"
-    attachments_prefix: str = "assistants/jordan/attachments/"
+    questions_key: str = "assistants/jordan/config/program-manager/questions.json"
+    attachments_prefix: str = "assistants/jordan/attachments/program-manager/"
 
     google_secret_id: str = "nonprod/jordan/google-oauth"
 
