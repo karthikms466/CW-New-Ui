@@ -32,7 +32,7 @@ React 18 + Vite 5 + react-router-dom 6. Plain JS (no TypeScript). Run: `npm run 
 | `src/App.jsx` | Reads `session:<key>` (else redirect `/`), fetches `/tenants/<folder>/index.html`, replaces `dana.whitfield@northlinewater.com`, `dana.whitfield.home@example.net`, `Dana Whitfield`, `\bDana\b` with user's email / name-from-email / first name, renders iframe `srcDoc`. Name = email local-part, `._-` -> spaces, title-cased. Unsafe chars `<>&"'\`\\` stripped. |
 | `src/styles.css` | Portal theme. Vars match the app: `--acc:#E8590C`, `--ink:#16181D`, `--soft:#F3F4F6`, `--line:#E6E8EC`. Font Inter. |
 | `public/tenants/Capital Program Manager/index.html` | Tenant 001 app: ~900 KB single-file ContextWeave demo (data bundle `window.CW_BUNDLE` inline). Folder name has spaces (URL-encoded in fetch). |
-| `public/tenants/tenant-002..004/index.html` | Dummy placeholder pages (still show Logout link + email via sessionStorage `user`). |
+| `public/tenants/GIS Migration Analyst/index.html` (tenant-002, GIS html); `tenant-003..004/index.html` | Dummy placeholder pages (still show Logout link + email via sessionStorage `user`). |
 | `src/tenants/capital-program-manager/jordanService.js` | Client for the Jordan Lambda API (`VITE_JORDAN_API_URL`); exports listed in the auto snapshot. |
 | `scripts/deploy.ps1` | `npm run deploy`: build, S3 sync (html `no-cache`), CloudFront invalidation. Bucket/distribution/profile in the auto snapshot. If SSO expired: `aws sso login --profile <profile>`. |
 | `jordan-assistant/` | Python backend (see section below). |
@@ -85,7 +85,7 @@ Data flow: S3 -> `jordan-assistant` Lambda API -> `jordanService.js` -> `App.jsx
 | id | slug | folder | name |
 |---|---|---|---|
 | tenant-001 | capital-program-manager | Capital Program Manager | Capital Program Manager |
-| tenant-002 | globex | tenant-002 | Globex |
+| tenant-002 | gis-migration-analyst | GIS Migration Analyst | GIS Migration Analyst |
 | tenant-003 | initech | tenant-003 | Initech |
 | tenant-004 | umbrella | tenant-004 | Umbrella |
 
@@ -119,8 +119,8 @@ src/
 public/tenants/
   Capital Program Manager/
     index.html (1849 KB)
-  tenant-002/
-    index.html
+  GIS Migration Analyst/
+    index.html (2958 KB)
   tenant-003/
     index.html
   tenant-004/
