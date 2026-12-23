@@ -1,7 +1,13 @@
 ---
 name: cw-new-ui
-description: Project map for CW-New-Ui (React/Vite tenant portal with per-tenant static HTML apps). Read this before editing the tenant cards, login, /app routing, or the Capital Program Manager index.html, so you don't have to re-explore the repo.
+description: Project map for CW-New-Ui (React/Vite tenant portal, per-tenant static HTML apps, Jordan live inbox, jordan-assistant FastAPI/Lambda backend, S3+CloudFront deploy). MUST be loaded first for ANY task in this repo (UI tweaks, sidebar/CSS, login, routing, Jordan inbox, sign-off, documents, backend API, deploy, AWS). It replaces re-exploring the repo.
 ---
+
+# How to use this skill (saves tokens)
+- Load this at the start of every task here; answer from this map. Do **not** run broad Glob/Grep/Explore sweeps or `git ls-files` to learn the layout; it is all below.
+- Go straight to the file in the table, then Grep one short pattern (landmarks below). Never Read `Capital Program Manager/index.html` whole (1.8 MB).
+- Skip `node_modules/`, `dist/`, `.git/` always.
+- Only update this skill when structure/landmarks change (the AUTO block regenerates itself via hook).
 
 # CW-New-Ui project map
 
@@ -27,12 +33,16 @@ React 18 + Vite 5 + react-router-dom 6. Plain JS (no TypeScript). Run: `npm run 
 | `src/styles.css` | Portal theme. Vars match the app: `--acc:#E8590C`, `--ink:#16181D`, `--soft:#F3F4F6`, `--line:#E6E8EC`. Font Inter. |
 | `public/tenants/Capital Program Manager/index.html` | Tenant 001 app: ~900 KB single-file ContextWeave demo (data bundle `window.CW_BUNDLE` inline). Folder name has spaces (URL-encoded in fetch). |
 | `public/tenants/tenant-002..004/index.html` | Dummy placeholder pages (still show Logout link + email via sessionStorage `user`). |
+| `src/tenants/capital-program-manager/jordanService.js` | Client for the Jordan Lambda API (`VITE_JORDAN_API_URL`); exports listed in the auto snapshot. |
+| `scripts/deploy.ps1` | `npm run deploy`: build, S3 sync (html `no-cache`), CloudFront invalidation. Bucket/distribution/profile in the auto snapshot. If SSO expired: `aws sso login --profile <profile>`. |
+| `jordan-assistant/` | Python backend (see section below). |
 | `dist/` | Build output; ignore, never edit. |
 
 ## Editing the big tenant html (`Capital Program Manager/index.html`)
 It's huge: **never Read it whole**. Use Grep with a short pattern and `cut`/limited context, then Edit with a unique snippet. Python edits: always `encoding='utf-8'`.
 
 Landmarks (grep these strings, line numbers drift):
+- `body.navc` : collapsed-sidebar styles (`.brand`, `.navtog`; wordmark `.gdocs` hidden when collapsed).
 - `:root{--bg:` CSS vars (accent orange `--acc:#E8590C`).
 - `.wrap{max-width:none` : content area is full width (both `.wrap` rules + `.wrap.narrow`). Intentionally no side spacing.
 - `function saveView()` + `CW.logout = function` + `CW.go = function` : routing. Bundle mode renders in place (no page loads). `saveView()` stores `{view, params}` in sessionStorage `cw_last_view` so reload keeps the current page.
@@ -40,6 +50,17 @@ Landmarks (grep these strings, line numbers drift):
 - `var _lu = {}` : sidebar footer (`class="me"`) shows logged-in user's name/email from `sessionStorage.user`.
 - `data-a="restart"` in `topH`/`right` : header buttons: "Test as someone else", "Start again", **Log out** (`onclick="CW.logout()"`, lock icon).
 - App state persisted in `localStorage` key `cw_cpm_state_v2:<tenantId>` (const `KEY`/`TENANT`, tenantId read from sessionStorage `user`). Each tenant has its own key; `CW.logout()` removes that tenant's `cw_*:<tenantId>` keys (and the legacy unscoped `cw_cpm_state_v2`). New tenant apps that store data must follow the same `:<tenantId>` suffix so logout clears them.
+
+## Jordan live inbox (Capital Program Manager)
+Data flow: S3 -> `jordan-assistant` Lambda API -> `jordanService.js` -> `App.jsx` -> iframe.
+- `App.jsx` fetches the tenant html + Jordan history in parallel and injects `<script>window.CW_JORDAN_DATA=...</script>` (plus user script) right after `<head>` before `srcDoc`.
+- The iframe talks to the host via `postMessage`; `App.jsx` proxies to the API: request/response pairs (`X` -> `X_RESULT`, refresh -> `JORDAN_DATA`); full list in the auto snapshot. Add a new API call = new `*Jordan*` fn in jordanService.js + new message pair in App.jsx + handler in the html.
+- In the html grep `CW_JORDAN_DATA`, `JORDAN_DOC`, `JORDAN_REFRESH` (~line 6000-6600) for the live inbox, email chains, document viewer, sign-off banner. Built-in demo conversations are hidden in the live Jordan inbox.
+
+## jordan-assistant backend (Python, FastAPI + AWS Lambda)
+- `app/main.py` FastAPI app (CORS from `INBOX_ALLOWED_ORIGIN` + localhost:5173); routers in `app/api/` (exact routes in the auto snapshot). Public sign-off needs `PUBLIC_SIGNOFF_ENABLED`; the webhook is HMAC-signed with `CW_WEBHOOK_SECRET`.
+- `app/lambda_api.py` (API Lambda, `Dockerfile.lambda`), `app/lambda_worker.py` + `app/worker.py` (poller: Gmail/Chat -> process -> reply; replies only if `REPLY_ENABLED`).
+- Services, integrations and scripts are listed in the auto snapshot. Config: `app/config.py` + `.env.example`. Tests: `jordan-assistant/tests` (pytest).
 
 ## Conventions / gotchas
 - Demo persona is "Dana Whitfield" hard-coded across the html (~260 refs incl. inline JSON). Don't edit them in the file; `App.jsx` substitutes at load. New demo-persona strings are covered automatically if they use the same name/email.
@@ -54,7 +75,7 @@ Landmarks (grep these strings, line numbers drift):
 <!-- AUTO:START (generated by .claude/scripts/update-skill.mjs; do not edit by hand) -->
 ## Auto-generated snapshot
 
-**Scripts:** `npm run dev`, `npm run build`, `npm run preview`  
+**Scripts:** `npm run dev`, `npm run build`, `npm run preview`, `npm run deploy`  
 **Deps:** react@^18.3.1, react-dom@^18.3.1, react-router-dom@^6.26.0  
 **Overrides:** {"rollup":"npm:@rollup/wasm-node@^4.24.0"}  
 **Routes:** `/`, `/login/:tenantSlug`, `/app/:key`, `*`
@@ -68,6 +89,20 @@ Landmarks (grep these strings, line numbers drift):
 | tenant-003 | initech | tenant-003 | Initech |
 | tenant-004 | umbrella | tenant-004 | Umbrella |
 
+**API routes** (`jordan-assistant/app/api`): POST `/api/v1/admin/approvals/{record_id}` (approvals.py); GET `/api/v1/public/documents/{filename}` (documents.py); GET `/health/live` (health.py); GET `/health/ready` (health.py); GET `/api/v1/inbox` (inbox.py); GET `/api/v1/inbox/chat` (inbox.py); GET `/api/v1/inbox/gmail` (inbox.py); GET `/api/v1/admin/inbox/users` (inbox.py); GET `/api/v1/admin/inbox` (inbox.py); GET `/api/v1/public/history` (inbox.py); POST `/api/v1/public/sign-off` (signoff.py); POST `/api/v1/webhooks/context-weave/sign-off` (webhooks.py)
+
+**jordanService.js exports:** `fetchJordanData`, `signOffJordan`, `fetchJordanDocument`, `refreshJordanData`
+
+**iframe postMessage types** (`src/App.jsx`): `JORDAN_REFRESH`, `JORDAN_DATA`, `JORDAN_SIGNOFF`, `JORDAN_SIGNOFF_RESULT`, `JORDAN_DOC`, `JORDAN_DOC_RESULT`
+
+**Deploy** (`scripts/deploy.ps1`): s3://contextweave.vriodigital.ai/dist, CloudFront `EJW3IPXHD8GQW`, AWS profile `VRIO_AWS_ADMINISTRATOR-092457723885`
+
+**Backend env vars** (`jordan-assistant/.env.example`): `APP_ENV`, `AWS_REGION`, `AWS_PROFILE`, `S3_BUCKET`, `S3_PREFIX`, `QUESTIONS_KEY`, `ATTACHMENTS_PREFIX`, `GOOGLE_SECRET_ID`, `ASSISTANT_EMAIL`, `ASSISTANT_DISPLAY_NAME`, `WORKSPACE_DOMAIN`, `ALLOWED_USERS`, `ADMIN_EMAILS`, `POLL_INTERVAL_SECONDS`, `QUESTION_CACHE_TTL_SECONDS`, `REPLY_ENABLED`, `INBOX_ALLOWED_ORIGIN`, `INBOX_GOOGLE_OIDC_CLIENT_ID`, `DEFAULT_CHAT_DELAY_SECONDS`, `DIRECTORY_LOOKUP_ENABLED`, `CW_WEBHOOK_SECRET`, `PUBLIC_SIGNOFF_ENABLED`
+
+**jordan-assistant/app/services:** approvals, attachments, history, matcher, processing_state, processor, scenario_loader  
+**jordan-assistant/app/integrations:** cache, chat, directory, gmail, google_auth, s3  
+**jordan-assistant/scripts:** authorize_google, consolidate_history, migrate_history, seed_sample_data, upload_fixtures, verify_google
+
 **Source tree** (`src/`, `public/tenants/`, `.claude/`):
 
 ```
@@ -77,10 +112,13 @@ src/
   Login.jsx
   main.jsx
   styles.css
+  tenants/
+    capital-program-manager/
+      jordanService.js
   tenants.js
 public/tenants/
   Capital Program Manager/
-    index.html (1816 KB)
+    index.html (1849 KB)
   tenant-002/
     index.html
   tenant-003/
@@ -94,6 +132,8 @@ public/tenants/
   skills/
     cw-new-ui/
       SKILL.md
+scripts/
+  deploy.ps1
 ```
 <!-- AUTO:END -->
 
