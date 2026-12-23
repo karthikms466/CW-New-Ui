@@ -1047,6 +1047,7 @@ h2.mono{font-size:18px;font-weight:500}
 .navtog{width:30px;height:30px;flex:none;margin:0 0 0 auto;padding:0;border:0;background:none;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--mut)}
 .navtog:hover{background:var(--soft);color:var(--ink);border:0}
 body.navc .brand{flex-direction:column;height:auto;padding:0 0 10px;gap:8px;align-items:center}body.navc .brand .navtog{margin:0}
+body.navc .brand .gdocs,body.navc nav.side .gdocs{display:none}
 .nav{font-weight:500;height:38px}.nav[aria-current=page]{font-weight:600}
 .glbl{padding:18px 11px 6px}
 .me{font-size:13px}
@@ -2892,9 +2893,14 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px;color:
       (r.onDuty ? '<span class="dot" aria-hidden="true"></span><span class="rp-s" style="color:var(--mut)">On duty</span>' : '<span class="rp-s" style="color:var(--warn)">Not on duty</span>') + '</button>';
     else left += '<span class="note">No role yet</span>';
     const mid = v.topMid ? v.topMid() : '';
-    const right = '';
+    const right = '<button class="btn sm" data-a="logout" onclick="CW.logout()" title="Log out" aria-label="Log out">' + ic('lock') + 'Log out</button>';
     return '<div class="tl">' + left + '</div><div>' + mid + '</div><div class="tr" style="display:flex;gap:8px">' + right + '</div>';
   }
+  CW.logout = function () {
+    try { localStorage.removeItem(KEY); localStorage.removeItem('cw-routine-studio.chat-mode'); } catch (e) { }
+    try { Object.keys(sessionStorage).forEach(function (k) { if (k === 'user' || k.indexOf('session:') === 0 || k.indexOf('cw_') === 0) sessionStorage.removeItem(k); }); } catch (e) { }
+    try { (window.top || window).location.href = '/'; } catch (e) { window.location.href = '/'; }
+  };
   function render() {
     if (!S) { S = fresh(true); save(); }
     if (!S.mine) S.mine = {}; if (!S.runlog) S.runlog = []; if (S.role && !S.role.newRoutine) S.role.newRoutine = (D('03_role/role').new_routines || {}).default || 'review';

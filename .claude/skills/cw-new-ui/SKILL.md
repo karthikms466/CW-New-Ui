@@ -51,6 +51,21 @@ Landmarks (grep these strings, line numbers drift):
 - `data-a="restart"` in `topH`/`right` : header buttons: "Test as someone else", "Start again", **Log out** (`onclick="CW.logout()"`, lock icon).
 - App state persisted in `localStorage` key `cw_cpm_state_v2:<tenantId>` (const `KEY`/`TENANT`, tenantId read from sessionStorage `user`). Each tenant has its own key; `CW.logout()` removes that tenant's `cw_*:<tenantId>` keys (and the legacy unscoped `cw_cpm_state_v2`). New tenant apps that store data must follow the same `:<tenantId>` suffix so logout clears them.
 
+## Adding / wiring a new tenant html (tenant-003, tenant-004, ...) — do this automatically, no re-prompting
+When the user drops in a new tenant html (copy it to `public/tenants/<Folder Name>/index.html`, set folder/slug/name in `src/tenants.js`, rename the placeholder folder), always apply these 3 things to it (reference implementation: `GIS Migration Analyst/index.html`; same code as Capital Program Manager). Grep each landmark, edit with a unique snippet, python with `encoding='utf-8'`:
+1. **Logged-in user shown**: `App.jsx` already injects `window.CW_USER={name,email}` into every tenant. The html's `CW.me` (grep `CW.me = function`) must read `window.CW_USER` (`u.name || p.name`, `u.email || p.email`) and the sidebar footer `class="me"` must render `me.name`/`me.email`. If the html hard-codes a persona, make `CW.me` use `CW_USER` first.
+2. **Log out button**: in `topH` (grep `function topH`) set `const right = '<button class="btn sm" data-a="logout" onclick="CW.logout()" title="Log out" aria-label="Log out">' + ic('lock') + 'Log out</button>';` and add, just before `function render() {`:
+```js
+CW.logout = function () {
+  try { localStorage.removeItem(KEY); localStorage.removeItem('cw-routine-studio.chat-mode'); } catch (e) { }
+  try { Object.keys(sessionStorage).forEach(function (k) { if (k === 'user' || k.indexOf('session:') === 0 || k.indexOf('cw_') === 0) sessionStorage.removeItem(k); }); } catch (e) { }
+  try { (window.top || window).location.href = '/'; } catch (e) { window.location.href = '/'; }
+};
+```
+(`KEY` = the html's own localStorage state key const; use whatever it is named. Confirm `ic('lock')` exists, else drop the icon.)
+3. **Hide "ContextWeave" wordmark when sidebar collapsed**: ensure CSS `body.navc .brand .gdocs,body.navc nav.side .gdocs{display:none}` exists (right after the `body.navc .brand{flex-direction:column...}` rule).
+Tenant-002 = GIS Migration Analyst (done). Update the tenant table via the AUTO block (regenerates) and the file map above.
+
 ## Jordan live inbox (Capital Program Manager)
 Data flow: S3 -> `jordan-assistant` Lambda API -> `jordanService.js` -> `App.jsx` -> iframe.
 - `App.jsx` fetches the tenant html + Jordan history in parallel and injects `<script>window.CW_JORDAN_DATA=...</script>` (plus user script) right after `<head>` before `srcDoc`.
@@ -120,7 +135,7 @@ public/tenants/
   Capital Program Manager/
     index.html (1849 KB)
   GIS Migration Analyst/
-    index.html (2958 KB)
+    index.html (2966 KB)
   tenant-003/
     index.html
   tenant-004/
