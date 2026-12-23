@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     s3_prefix: str = "assistants/jordan/"
     questions_key: str = "assistants/jordan/config/program-manager/questions.json"
     attachments_prefix: str = "assistants/jordan/attachments/program-manager/"
+    # Other tenants served by this same Jordan account (comma-separated). Their scenarios are merged
+    # into the primary file above (ids prefixed with the folder name) and their attachments are searched too.
+    extra_questions_keys: str = "assistants/jordan/config/gis/questions.json"
+    extra_attachments_prefixes: str = "assistants/jordan/attachments/gis/"
 
     google_secret_id: str = "nonprod/jordan/google-oauth"
 

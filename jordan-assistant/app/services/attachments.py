@@ -14,10 +14,15 @@ def _validate(filename: str) -> None:
         raise ValueError(f"Invalid attachment name: {filename!r}")
 
 
+def _prefixes() -> list[str]:
+    extra = [p.strip() for p in settings.extra_attachments_prefixes.split(",") if p.strip()]
+    return [settings.attachments_prefix] + extra
+
+
 def exists(filename: str) -> bool:
     """True if the approved .docx is present in S3 (checked without downloading it)."""
     _validate(filename)
-    return object_exists(f"{settings.attachments_prefix}{filename}")
+    return any(object_exists(f"{p}{filename}") for p in _prefixes())
 
 
 def get_attachment_bytes(filename: str) -> bytes:
@@ -27,8 +32,11 @@ def get_attachment_bytes(filename: str) -> bytes:
     """
     _validate(filename)
 
-    key = f"{settings.attachments_prefix}{filename}"
-    data = get_bytes(key)
+    data = None
+    for prefix in _prefixes():
+        data = get_bytes(f"{prefix}{filename}")
+        if data is not None:
+            break
     if data is None:
         raise RuntimeError(f"Required attachment missing in S3: {filename!r}")
     return data
