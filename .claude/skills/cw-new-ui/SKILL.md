@@ -45,7 +45,7 @@ Landmarks (grep these strings, line numbers drift):
 - `body.navc` : collapsed-sidebar styles (`.brand`, `.navtog`; wordmark `.gdocs` hidden when collapsed).
 - `:root{--bg:` CSS vars (accent orange `--acc:#E8590C`).
 - `data-a="restart"` in `topH`/`right` : header buttons: "Test as someone else", "Start again", **Log out** (`onclick="CW.logout()"`, lock icon).
-- App state is in `localStorage` under `const KEY` (CPM `cw_cpm_state_v6`, GIS `cw_gma_state_v4`; not tenant-scoped). `CW.logout()` removes `KEY` and the `cw_*`/session keys in sessionStorage.
+- App state is in `localStorage` under `const KEY` (CPM `cw_cpm_state_v7`, GIS `cw_gma_state_v4`; not tenant-scoped). `CW.logout()` removes `KEY` and the `cw_*`/session keys in sessionStorage.
 - Not in the current html (present in the first commit, gone since about 21 Dec 2026): `cw_last_view` restore on reload, per-tenant state key, full-width `.wrap`. Do not assume them; restore only if the user asks.
 
 ## New html delivered for a tenant: ALWAYS keep the portal features (user's standing rule)
@@ -65,6 +65,9 @@ Steps (touch only the tenant the user named):
 
 ## GIS html: 24 Dec 2026 journey update (applied; change log G-18 to G-35)
 Adds setup step 1 (Drive, upload, team CSV), Settings > Role access, six setup steps with per-person sharing rules, Take over + Talk to Jordan in the inbox, kinds-of-task table for new routines, role Dashboard, live Home, Add to routine, bundled logos, "agentic employee". State key `cw_gma_state_v4`. **Take over / Talk to Jordan exist only on the built-in demo conversations, which the live inbox hides**; live conversations use `convReader` and do not have them. Rules for GIS content: English only, no em/en dashes, the role never writes to GIS/ADMS/Maximo/CIS.
+
+## CPM html: 24 Dec 2026 journey update (applied from the delivered all-in-one)
+Same journey as the GIS update above, with Capital Program Manager content; same live-inbox caveat for Take over / Talk to Jordan. Hand edit to carry over on each CPM upload: "Katya's request for Kestrel Valley from 9 October." (delivery says "... 9 October is below."; 2 places in `CW_BUNDLE`).
 
 ## Adding / wiring a new tenant html (tenant-003, tenant-004, ...) — do this automatically, no re-prompting
 When the user drops in a new tenant html (copy it to `public/tenants/<Folder Name>/index.html`, set folder/slug/name in `src/tenants.js`, rename the placeholder folder), always apply these 3 things to it (reference implementation: `GIS Migration Analyst/index.html`; same code as Capital Program Manager). Grep each landmark, edit with a unique snippet, python with `encoding='utf-8'`:
@@ -156,7 +159,7 @@ src/
   tenants.js
 public/tenants/
   Capital Program Manager/
-    index.html (1849 KB)
+    index.html (2684 KB)
   GIS Migration Analyst/
     index.html (3845 KB)
   tenant-003/

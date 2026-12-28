@@ -23,6 +23,10 @@ const insert = (anchor, text, what) => {
 const css = 'body.navc .brand .gdocs,body.navc nav.side .gdocs{display:none}'
 if (!out.includes(css)) insert('</style>', css + '\n', 'collapsed sidebar css')
 
+// Extra sidebar fix, only where the current page has it
+const noScroll = 'body.navc nav.side{overflow:hidden}'
+if (cur.includes(noScroll) && !out.includes(noScroll)) insert('</style>', noScroll + '\n', 'collapsed sidebar overflow css')
+
 // 2. Log out button in the header
 const button = grab(/const right = '<button[^\n]*CW\.logout\(\)[^\n]*/, 'log out button')
 if (!out.includes('CW.logout()')) {
