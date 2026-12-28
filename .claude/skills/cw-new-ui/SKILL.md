@@ -44,12 +44,27 @@ It's huge: **never Read it whole**. Use Grep with a short pattern and `cut`/limi
 Landmarks (grep these strings, line numbers drift):
 - `body.navc` : collapsed-sidebar styles (`.brand`, `.navtog`; wordmark `.gdocs` hidden when collapsed).
 - `:root{--bg:` CSS vars (accent orange `--acc:#E8590C`).
-- `.wrap{max-width:none` : content area is full width (both `.wrap` rules + `.wrap.narrow`). Intentionally no side spacing.
-- `function saveView()` + `CW.logout = function` + `CW.go = function` : routing. Bundle mode renders in place (no page loads). `saveView()` stores `{view, params}` in sessionStorage `cw_last_view` so reload keeps the current page.
-- `CW.boot = async function` : on boot, if `view==='start'` and state + `cw_last_view` exist it restores that view instead of the start screen; otherwise clears `cw_last_view` and shows start.
-- `var _lu = {}` : sidebar footer (`class="me"`) shows logged-in user's name/email from `sessionStorage.user`.
 - `data-a="restart"` in `topH`/`right` : header buttons: "Test as someone else", "Start again", **Log out** (`onclick="CW.logout()"`, lock icon).
-- App state persisted in `localStorage` key `cw_cpm_state_v2:<tenantId>` (const `KEY`/`TENANT`, tenantId read from sessionStorage `user`). Each tenant has its own key; `CW.logout()` removes that tenant's `cw_*:<tenantId>` keys (and the legacy unscoped `cw_cpm_state_v2`). New tenant apps that store data must follow the same `:<tenantId>` suffix so logout clears them.
+- App state is in `localStorage` under `const KEY` (CPM `cw_cpm_state_v6`, GIS `cw_gma_state_v4`; not tenant-scoped). `CW.logout()` removes `KEY` and the `cw_*`/session keys in sessionStorage.
+- Not in the current html (present in the first commit, gone since about 21 Dec 2026): `cw_last_view` restore on reload, per-tenant state key, full-width `.wrap`. Do not assume them; restore only if the user asks.
+
+## New html delivered for a tenant: ALWAYS keep the portal features (user's standing rule)
+A delivered html (e.g. `*_all_in_one.html` in Downloads) is a raw build **without** our features. **Never copy it over `index.html` directly.** These must survive every upload, without the user having to ask:
+1. **Log out**: header button + `CW.logout()`.
+2. **Logged-in user** in the sidebar footer (`CW.me` reads `window.CW_USER`; App.jsx injects it).
+3. **Sidebar**: "ContextWeave" wordmark hidden when collapsed.
+4. **Live Gmail + Google Chat inbox**: the `/* Jordan Live Inbox` script (chains, document viewer, sign-off, refresh; built-in demo conversations hidden, `SHOW_DEMO_INBOX = false`).
+
+Steps (touch only the tenant the user named):
+1. Confirm which file is newest (`ls -lt ~/Downloads/*.html`; copies get a ` (1)` suffix). A requirements PDF alone is not the build: ask for the html.
+2. `node .claude/scripts/apply-portal-features.mjs "<new.html>" "public/tenants/<Folder>/index.html"` (copies features from the current page, writes only if all are present).
+3. If it fails, three-way merge: base = the **previous raw** delivery, `git merge-file <copy of current> <base> <new>` (LF line endings on all three).
+4. `git diff` to see the current page's other customisations against the previous raw delivery, if available, and carry over any the script does not know. When a new portal feature is added later, add it to the list above **and** to the script.
+5. Verify: `npm run build`; then in a browser (headless Edge works, inject `window.CW_USER` + a fake `window.CW_JORDAN_DATA` after `<head>`): every view has `[data-a="logout"]` and the email in `.me`, the inbox shows the fake record and `[data-a="jordanrefresh"]`, `.gdocs` hidden when collapsed, no script errors.
+6. Tell the user about new demo inbox features that the live inbox hides, and if the state key version changed (old browser state is not reused).
+
+## GIS html: 24 Dec 2026 journey update (applied; change log G-18 to G-35)
+Adds setup step 1 (Drive, upload, team CSV), Settings > Role access, six setup steps with per-person sharing rules, Take over + Talk to Jordan in the inbox, kinds-of-task table for new routines, role Dashboard, live Home, Add to routine, bundled logos, "agentic employee". State key `cw_gma_state_v4`. **Take over / Talk to Jordan exist only on the built-in demo conversations, which the live inbox hides**; live conversations use `convReader` and do not have them. Rules for GIS content: English only, no em/en dashes, the role never writes to GIS/ADMS/Maximo/CIS.
 
 ## Adding / wiring a new tenant html (tenant-003, tenant-004, ...) — do this automatically, no re-prompting
 When the user drops in a new tenant html (copy it to `public/tenants/<Folder Name>/index.html`, set folder/slug/name in `src/tenants.js`, rename the placeholder folder), always apply these 3 things to it (reference implementation: `GIS Migration Analyst/index.html`; same code as Capital Program Manager). Grep each landmark, edit with a unique snippet, python with `encoding='utf-8'`:
@@ -90,7 +105,7 @@ Data flow: S3 -> `jordan-assistant` Lambda API -> `jordanService.js` -> `App.jsx
 - After renaming a folder, restart `npm run dev`.
 
 ## Verify after changes
-`npm run build` (must pass). Manual: `npm run dev` -> click card -> login -> check URL is `/app/<key>`, sidebar shows email, reload keeps page, Log out returns to `/`.
+`npm run build` (must pass). Manual: `npm run dev` -> click card -> login -> check URL is `/app/<key>`, sidebar shows email, Log out returns to `/`.
 
 <!-- AUTO:START (generated by .claude/scripts/update-skill.mjs; do not edit by hand) -->
 ## Auto-generated snapshot
@@ -143,13 +158,14 @@ public/tenants/
   Capital Program Manager/
     index.html (1849 KB)
   GIS Migration Analyst/
-    index.html (2999 KB)
+    index.html (3845 KB)
   tenant-003/
     index.html
   tenant-004/
     index.html
 .claude/
   scripts/
+    apply-portal-features.mjs
     update-skill.mjs
   settings.json
   skills/
